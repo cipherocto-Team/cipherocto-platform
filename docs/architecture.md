@@ -2,7 +2,7 @@
 
 ## Status
 
-This document describes the intended architecture. The current repository is an early scaffold: it has a pnpm workspace, a Fastify API with a health route, and a passing API test. Authentication, persistence, frontend applications, and the other platform modules are not implemented yet.
+This document describes the intended architecture. The current repository is an early scaffold: it has a pnpm workspace, a Fastify API with a health route and passing API test, and Prisma configured to connect to a project-isolated database in the existing DevLab PostgreSQL service. Domain models, authentication, frontend applications, and the other platform modules are not implemented yet.
 
 ## Product boundary
 

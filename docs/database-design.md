@@ -2,7 +2,9 @@
 
 ## Status
 
-This document records the intended relational model and its invariants. PostgreSQL and Prisma have not yet been configured in the repository; no schema or migrations currently exist.
+This document records the intended relational model and its invariants. Prisma 7.10 is initialized and connects to a project-isolated database in the existing DevLab PostgreSQL service. The Prisma schema has no application models or migrations yet.
+
+Local development credentials are kept in the ignored `.env` file. The repository provides `.env.example` as a template; do not commit `.env` or production credentials.
 
 ## Ownership model
 

@@ -4,7 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "pnpm -r --if-present test"
+    "test": "pnpm -r --if-present test",
+    "db:validate": "prisma validate",
+    "db:generate": "prisma generate"
   },
   "keywords": [],
   "author": "",
@@ -18,5 +20,9 @@
   },
   "packageManager": "pnpm@12.31.0",
   "type": "module",
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "dotenv": "^18.0.10",
+    "prisma": "7.10.1"
+  }
 }
