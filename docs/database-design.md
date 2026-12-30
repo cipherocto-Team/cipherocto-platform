@@ -2,7 +2,7 @@
 
 ## Status
 
-This document records the intended relational model and its invariants. Prisma 7.10 connects to a project-isolated database in the existing DevLab PostgreSQL service. The `User`, `Session`, `Account`, and `Verification` models and their development migrations are in place, and Better Auth is configured for email/password registration and sign-in.
+This document records the intended relational model and its invariants. Prisma 7.10 connects to a project-isolated database in the existing DevLab PostgreSQL service. The `User`, `Session`, `Account`, and `Verification` models and their development migrations are in place. Organizations and unique user-to-organization memberships are implemented; creating an organization creates its owner membership transactionally.
 
 Local development credentials are kept in the ignored `.env` file. The repository provides `.env.example` as a template; do not commit `.env` or production credentials. Prisma Migrate uses a separate, project-owned shadow database rather than granting the application role permission to create arbitrary databases.
 
@@ -33,7 +33,7 @@ Introduce entities incrementally as their modules are implemented:
 | Devices | `devices`, `app_installations`, `push_tokens` |
 | Shared platform services | `notification_preferences`, `audit_logs` |
 
-Do not create all tables before their module needs are understood. Each module owns its schema changes and exposes business operations through its service interface.
+Do not create all tables before their module needs are understood. Each module owns its schema changes and exposes business operations through its service interface. Invitations and member-management workflows remain deferred.
 
 The identity tables store UUIDs and UTC timestamps. The `User` table contains the authentication principal's name, unique email, email-verification state, and optional image; personal profile details remain in the separate `user_profiles` entity. `Session` and `Account` rows cascade when a user is deleted; verification records are indexed by identifier. Better Auth generates IDs with `crypto.randomUUID()` to match the PostgreSQL UUID columns. The account model includes optional OAuth token fields for Better Auth compatibility. Before enabling OAuth providers, protect sensitive provider tokens at rest.
 

@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "./auth.js";
 import { env } from "./config/env.js";
+import { registerOrganizationRoutes } from "./organizations.js";
 
 export const buildApp = (): FastifyInstance => {
   const app = Fastify({
@@ -14,6 +15,8 @@ export const buildApp = (): FastifyInstance => {
   });
 
   app.get("/health", async () => ({ status: "ok" }));
+
+  registerOrganizationRoutes(app);
 
   app.route({
     method: ["GET", "POST"],

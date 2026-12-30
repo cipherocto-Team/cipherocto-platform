@@ -2,7 +2,7 @@
 
 ## Status
 
-This document describes the intended architecture. The current repository has a pnpm workspace, a Fastify API with health and Better Auth email/password routes, and Prisma configured for a project-isolated database in the existing DevLab PostgreSQL service. Local email verification uses Mailpit; production SMTP credentials and password-reset delivery are not configured. Organizations, product modules, and frontend applications are not implemented yet.
+This document describes the intended architecture. The current repository has a pnpm workspace, a Fastify API with health, Better Auth email/password, and organization routes, and Prisma configured for a project-isolated database in the existing DevLab PostgreSQL service. Local email verification and password reset use Mailpit; production SMTP credentials are not configured. Organization creation, membership-scoped listing, and member-only organization reads are implemented. Invitations, member management, and frontend applications are not implemented yet.
 
 ## Product boundary
 
@@ -74,4 +74,4 @@ OctoPDF and Octo Offline Maps must retain basic offline functionality without Co
 
 Each module should have unit tests and, where applicable, API integration, validation, authorization, and database integration tests. Tests must cover tenant isolation and permission boundaries. A successful build alone does not mean a feature is complete.
 
-Current API tests cover the health endpoint and local email/password registration, sign-in, session-cookie issuance, and rejection of an invalid password. Organization authorization and production identity flows remain unimplemented.
+Current API tests cover health, local email/password flows, and organization creation, owner membership, input validation, and cross-organization read isolation. Invitations, member management, and production identity flows remain unimplemented.
