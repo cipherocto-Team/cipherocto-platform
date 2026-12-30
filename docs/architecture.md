@@ -1,0 +1,77 @@
+# CipherOcto Core Architecture
+
+## Status
+
+This document describes the intended architecture. The current repository is an early scaffold: it has a pnpm workspace, a Fastify API with a health route, and a passing API test. Authentication, persistence, frontend applications, and the other platform modules are not implemented yet.
+
+## Product boundary
+
+CipherOcto Core provides shared platform capabilities for CipherOcto products:
+
+- Identity and personal profiles
+- Organizations, memberships, and invitations
+- Authorization
+- Product and application registration
+- Billing accounts, subscriptions, and entitlements
+- Service authentication and device registration
+- Platform notifications, audit logging, analytics ingestion, and product configuration
+
+Product-specific data remains in its product or OctoConnect. Core does not own WhatsApp conversations, Tally records, Shopify orders, restaurant orders, PDF documents, personal contact records, or offline map data.
+
+## System shape
+
+Start as a modular monolith. Keep module business logic behind module-owned services and interfaces; do not introduce microservices until a concrete operational or scaling need justifies them.
+
+```text
+apps/
+  api/       Fastify HTTP API
+  admin/     Platform administration UI
+  portal/    Customer account and organization UI
+packages/
+  types/     Shared TypeScript contracts
+  validation/ Shared Zod schemas
+  api-client/ Typed client for the public API
+  config/    Shared, non-secret configuration
+  ui/        Shared React components
+prisma/      PostgreSQL schema and migrations
+```
+
+The API is the server-side boundary for authentication, authorization, validation, and business operations. A module must not reach into another module's database internals; cross-module collaboration uses defined service interfaces.
+
+## Technology direction
+
+- TypeScript with strict compiler options
+- pnpm workspaces
+- Node.js and Fastify for the API
+- React and Vite for the admin and portal
+- PostgreSQL with Prisma
+- Zod for request and configuration validation
+- Better Auth for identity and sessions
+- Redis and BullMQ when background work is needed
+- Vitest for automated tests
+- Docker for local and deployed infrastructure
+- REST APIs with OpenAPI documentation
+
+Do not add a technology or dependency without a concrete requirement.
+
+## API conventions
+
+Public product APIs use `/api/v1`. Keep health and operational endpoints separate from product contracts. Validate inputs at the boundary, authenticate before protected operations, authorize on the server, return consistent errors, and paginate list endpoints. Use idempotency for payment and purchase operations.
+
+## Identity and tenant boundaries
+
+A person is represented by a user identity and may act in a personal context or through an organization membership. A user may belong to multiple organizations with different permissions in each.
+
+Organizations are tenant boundaries for organization-owned resources. Every protected organization operation must verify the authenticated user's membership and permission for the requested organization. Never treat a client-supplied organization ID, role, or entitlement as proof of access.
+
+Subscriptions belong to billing accounts, not directly to users. A billing account can represent personal or organization ownership. See [database-design.md](./database-design.md) for the corresponding data model rules.
+
+## Offline-capable products
+
+OctoPDF and Octo Offline Maps must retain basic offline functionality without Core connectivity. They may use cached product configuration and securely cached entitlement data with controlled expiry; cloud sync and backup remain optional.
+
+## Testing and delivery
+
+Each module should have unit tests and, where applicable, API integration, validation, authorization, and database integration tests. Tests must cover tenant isolation and permission boundaries. A successful build alone does not mean a feature is complete.
+
+The current API test exercises the health endpoint only. No database or authentication behavior is implemented or covered yet.

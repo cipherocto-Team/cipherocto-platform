@@ -1,0 +1,59 @@
+# CipherOcto Core Database Design
+
+## Status
+
+This document records the intended relational model and its invariants. PostgreSQL and Prisma have not yet been configured in the repository; no schema or migrations currently exist.
+
+## Ownership model
+
+- A user may own a personal billing account.
+- An organization may own an organization billing account.
+- A user may belong to multiple organizations through organization memberships.
+- Membership permissions are scoped to the specific organization.
+- Subscriptions belong to billing accounts. Do not attach subscriptions directly to users by default.
+- Personal and organization billing, subscriptions, and entitlements must remain isolated.
+
+The request's authenticated identity and verified organization membership determine access. Client-provided IDs, roles, subscription state, and entitlement claims are untrusted.
+
+## Core entities
+
+Introduce entities incrementally as their modules are implemented:
+
+| Area | Entities |
+|---|---|
+| Identity | `users`, `user_profiles` |
+| Organizations | `organizations`, `organization_memberships`, `invitations` |
+| Authorization | `roles`, `permissions`, `role_permissions` |
+| Product registry | `products`, `applications` |
+| Billing | `billing_accounts`, `plans`, `subscriptions`, `payment_transactions` |
+| Entitlements | `features`, `plan_features`, `entitlements`, `usage_records` |
+| Service access | `service_clients`, `service_scopes` |
+| Devices | `devices`, `app_installations`, `push_tokens` |
+| Shared platform services | `notification_preferences`, `audit_logs` |
+
+Do not create all tables before their module needs are understood. Each module owns its schema changes and exposes business operations through its service interface.
+
+## Relational and operational rules
+
+- Use UUID primary keys and explicit foreign keys.
+- Store timestamps in UTC.
+- Add unique constraints for natural identity and membership invariants, such as a user's membership in a given organization.
+- Index foreign keys and fields used in authorization, lookup, and pagination.
+- Use database transactions for multi-step subscription, payment, and entitlement changes.
+- Keep relational data relational; use JSON only for fields whose shape is genuinely variable.
+- Use soft deletion only when a defined business or audit requirement needs it.
+- Make schema changes through versioned Prisma migrations; never edit a production schema manually.
+
+## Tenant isolation
+
+Organization-owned records must be scoped by organization in the service and repository operations. A protected request must establish the actor, organization context, and required permission before reading or mutating organization data. Tests must attempt cross-organization reads and writes and verify they are rejected.
+
+Personal billing records and organization billing records must not be interchangeable. Services must resolve the billing account and verify the actor's authority over that account before operating on its subscriptions or entitlements.
+
+## Migration and transaction expectations
+
+Prisma schema changes and migrations are reviewed together. Local development uses migrations just like other environments. Payment verification and entitlement activation are server-controlled and transactionally consistent; an unverified client claim must never grant access.
+
+## Deferred design details
+
+Finalize exact columns, deletion and retention policies, invitation expiry, role customization, payment-provider references, and entitlement evaluation rules when implementing the relevant modules. Do not infer these details from this high-level design.
