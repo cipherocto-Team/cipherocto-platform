@@ -2,9 +2,9 @@
 
 ## Status
 
-This document records the intended relational model and its invariants. Prisma 7.10 is initialized and connects to a project-isolated database in the existing DevLab PostgreSQL service. The Prisma schema has no application models or migrations yet.
+This document records the intended relational model and its invariants. Prisma 7.10 connects to a project-isolated database in the existing DevLab PostgreSQL service. The initial `User` model and its development migration are in place; authentication flows and Better Auth's remaining session/account/verification models are not implemented yet.
 
-Local development credentials are kept in the ignored `.env` file. The repository provides `.env.example` as a template; do not commit `.env` or production credentials.
+Local development credentials are kept in the ignored `.env` file. The repository provides `.env.example` as a template; do not commit `.env` or production credentials. Prisma Migrate uses a separate, project-owned shadow database rather than granting the application role permission to create arbitrary databases.
 
 ## Ownership model
 
@@ -34,6 +34,8 @@ Introduce entities incrementally as their modules are implemented:
 | Shared platform services | `notification_preferences`, `audit_logs` |
 
 Do not create all tables before their module needs are understood. Each module owns its schema changes and exposes business operations through its service interface.
+
+The initial `User` table stores the authentication principal's UUID, name, unique email, email-verification state, optional image, and UTC creation/update timestamps. Keep personal profile details in the separate `user_profiles` entity. When integrating Better Auth, generate and review its Prisma schema additions and configure its ID generation to use UUIDs before enabling authentication.
 
 ## Relational and operational rules
 
