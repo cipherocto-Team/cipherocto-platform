@@ -20,7 +20,10 @@ type MailpitMessageDetail = {
 
 const mailpitUrl = "http://127.0.0.1:8025";
 
-const waitForVerificationUrl = async (email: string): Promise<string> => {
+const waitForEmailUrl = async (
+  email: string,
+  pathFragment: string,
+): Promise<URL> => {
   const deadline = Date.now() + 10_000;
 
   while (Date.now() < deadline) {
@@ -30,11 +33,11 @@ const waitForVerificationUrl = async (email: string): Promise<string> => {
     }
 
     const list = (await listResponse.json()) as MailpitMessageList;
-    const message = list.messages.find((item) =>
+    const messages = list.messages.filter((item) =>
       item.To.some((recipient) => recipient.Address === email),
     );
 
-    if (message) {
+    for (const message of messages) {
       const detailResponse = await fetch(
         `${mailpitUrl}/api/v1/message/${encodeURIComponent(message.ID)}`,
       );
@@ -44,21 +47,22 @@ const waitForVerificationUrl = async (email: string): Promise<string> => {
 
       const detail = (await detailResponse.json()) as MailpitMessageDetail;
       const text = `${detail.Text ?? ""}\n${detail.HTML ?? ""}`;
-      const verificationUrl = text
+      const emailUrl = text
         .match(/https?:\/\/[^\s"'<>]+/g)
-        ?.find((candidate) =>
-          new URL(candidate).pathname.endsWith("/verify-email"),
+        ?.map((candidate) => new URL(candidate))
+        .find((candidate) =>
+          candidate.pathname.includes(pathFragment),
         );
 
-      if (verificationUrl) {
-        return verificationUrl;
+      if (emailUrl) {
+        return emailUrl;
       }
     }
 
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
-  throw new Error("Timed out waiting for the verification email in Mailpit");
+  throw new Error("Timed out waiting for the expected email in Mailpit");
 };
 
 describe("email authentication", () => {
@@ -79,7 +83,7 @@ describe("email authentication", () => {
     await prisma.$disconnect();
   });
 
-  it("registers an account and allows it to sign in", async () => {
+  it("registers, verifies, signs in, and resets an account", async () => {
     const requestHeaders = {
       origin: env.BETTER_AUTH_URL,
       host: new URL(env.BETTER_AUTH_URL).host,
@@ -112,7 +116,7 @@ describe("email authentication", () => {
     });
     expect(unverifiedSignInResponse.statusCode).toBe(403);
 
-    const verificationUrl = new URL(await waitForVerificationUrl(email));
+    const verificationUrl = await waitForEmailUrl(email, "/verify-email");
     const verificationResponse = await app.inject({
       method: "GET",
       url: `${verificationUrl.pathname}${verificationUrl.search}`,
@@ -133,6 +137,81 @@ describe("email authentication", () => {
     expect(signInResponse.statusCode).toBe(200);
     expect(signInResponse.json().user.email).toBe(email);
     expect(signInResponse.headers["set-cookie"]).toBeDefined();
+    const signInCookie = signInResponse.headers["set-cookie"];
+    const signInCookieHeader = (Array.isArray(signInCookie)
+      ? signInCookie
+      : [signInCookie]
+    )
+      .filter((cookie): cookie is string => cookie !== undefined)
+      .map((cookie) => cookie.split(";", 1)[0])
+      .join("; ");
+    if (!signInCookieHeader) {
+      throw new Error("Sign-in response did not contain a session cookie");
+    }
+
+    const resetRequestResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/request-password-reset",
+      headers: requestHeaders,
+      payload: {
+        email,
+        redirectTo: `${env.BETTER_AUTH_URL}/reset-password`,
+      },
+    });
+    expect(resetRequestResponse.statusCode).toBe(200);
+
+    const resetUrl = await waitForEmailUrl(email, "/reset-password");
+    const resetToken =
+      resetUrl.searchParams.get("token") ??
+      resetUrl.pathname.match(/\/reset-password\/([^/]+)$/)?.[1];
+    if (!resetToken) {
+      throw new Error("Reset email did not contain a password reset token");
+    }
+
+    const newPassword = "Updated-Local-Password-456!";
+    const resetResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/reset-password",
+      headers: requestHeaders,
+      payload: {
+        newPassword,
+        token: resetToken,
+      },
+    });
+    expect(resetResponse.statusCode).toBe(200);
+
+    const revokedSessionResponse = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/get-session",
+      headers: {
+        ...requestHeaders,
+        cookie: signInCookieHeader,
+      },
+    });
+    expect(revokedSessionResponse.statusCode).toBe(200);
+    expect(revokedSessionResponse.json()).toBeNull();
+
+    const oldPasswordSignInResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/sign-in/email",
+      headers: requestHeaders,
+      payload: {
+        email,
+        password,
+      },
+    });
+    expect(oldPasswordSignInResponse.statusCode).toBe(401);
+
+    const newPasswordSignInResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/sign-in/email",
+      headers: requestHeaders,
+      payload: {
+        email,
+        password: newPassword,
+      },
+    });
+    expect(newPasswordSignInResponse.statusCode).toBe(200);
 
     const invalidSignInResponse = await app.inject({
       method: "POST",
@@ -145,5 +224,5 @@ describe("email authentication", () => {
     });
 
     expect(invalidSignInResponse.statusCode).toBe(401);
-  });
+  }, 15_000);
 });

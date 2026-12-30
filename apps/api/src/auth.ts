@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { env } from "./config/env.js";
+import { sendPasswordResetEmail as deliverPasswordResetEmail } from "./lib/mailer.js";
 import { sendVerificationEmail as deliverVerificationEmail } from "./lib/mailer.js";
 import { prisma } from "./lib/prisma.js";
 
@@ -18,6 +19,14 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 12,
     requireEmailVerification: true,
+    revokeSessionsOnPasswordReset: true,
+    resetPasswordTokenExpiresIn: 3600,
+    sendResetPassword: ({ user, url }) => {
+      void deliverPasswordResetEmail(user.email, url).catch((error: unknown) => {
+        console.error("Password reset email delivery failed", error);
+      });
+      return Promise.resolve();
+    },
   },
   emailVerification: {
     sendOnSignUp: true,

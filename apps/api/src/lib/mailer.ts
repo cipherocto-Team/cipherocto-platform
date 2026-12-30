@@ -13,14 +13,38 @@ const transporter = nodemailer.createTransport({
   ...(auth ? { auth } : {}),
 });
 
-export const sendVerificationEmail = async (
+const sendLinkEmail = async (
   recipient: string,
+  subject: string,
+  action: string,
   verificationUrl: string,
 ): Promise<void> => {
   await transporter.sendMail({
     from: env.SMTP_FROM,
     to: recipient,
-    subject: "Verify your CipherOcto account",
-    text: `Verify your email address by opening this link:\n\n${verificationUrl}`,
+    subject,
+    text: `${action}\n\n${verificationUrl}`,
   });
 };
+
+export const sendVerificationEmail = (
+  recipient: string,
+  verificationUrl: string,
+): Promise<void> =>
+  sendLinkEmail(
+    recipient,
+    "Verify your CipherOcto account",
+    "Verify your email address by opening this link:",
+    verificationUrl,
+  );
+
+export const sendPasswordResetEmail = (
+  recipient: string,
+  resetUrl: string,
+): Promise<void> =>
+  sendLinkEmail(
+    recipient,
+    "Reset your CipherOcto password",
+    "Reset your password by opening this link:",
+    resetUrl,
+  );
