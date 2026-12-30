@@ -4,7 +4,14 @@ import { auth } from "./auth.js";
 import { env } from "./config/env.js";
 
 export const buildApp = (): FastifyInstance => {
-  const app = Fastify({ logger: true });
+  const app = Fastify({
+    logger: {
+      redact: {
+        paths: ["req.url"],
+        censor: "[REDACTED]",
+      },
+    },
+  });
 
   app.get("/health", async () => ({ status: "ok" }));
 

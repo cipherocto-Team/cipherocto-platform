@@ -4,6 +4,63 @@ import { buildApp } from "../src/app.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/lib/prisma.js";
 
+type MailpitMessageSummary = {
+  ID: string;
+  To: Array<{ Address: string }>;
+};
+
+type MailpitMessageList = {
+  messages: MailpitMessageSummary[];
+};
+
+type MailpitMessageDetail = {
+  Text?: string;
+  HTML?: string;
+};
+
+const mailpitUrl = "http://127.0.0.1:8025";
+
+const waitForVerificationUrl = async (email: string): Promise<string> => {
+  const deadline = Date.now() + 10_000;
+
+  while (Date.now() < deadline) {
+    const listResponse = await fetch(`${mailpitUrl}/api/v1/messages`);
+    if (!listResponse.ok) {
+      throw new Error(`Mailpit returned HTTP ${listResponse.status}`);
+    }
+
+    const list = (await listResponse.json()) as MailpitMessageList;
+    const message = list.messages.find((item) =>
+      item.To.some((recipient) => recipient.Address === email),
+    );
+
+    if (message) {
+      const detailResponse = await fetch(
+        `${mailpitUrl}/api/v1/message/${encodeURIComponent(message.ID)}`,
+      );
+      if (!detailResponse.ok) {
+        throw new Error(`Mailpit returned HTTP ${detailResponse.status}`);
+      }
+
+      const detail = (await detailResponse.json()) as MailpitMessageDetail;
+      const text = `${detail.Text ?? ""}\n${detail.HTML ?? ""}`;
+      const verificationUrl = text
+        .match(/https?:\/\/[^\s"'<>]+/g)
+        ?.find((candidate) =>
+          new URL(candidate).pathname.endsWith("/verify-email"),
+        );
+
+      if (verificationUrl) {
+        return verificationUrl;
+      }
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  throw new Error("Timed out waiting for the verification email in Mailpit");
+};
+
 describe("email authentication", () => {
   let app: ReturnType<typeof buildApp>;
   let email: string;
@@ -42,7 +99,26 @@ describe("email authentication", () => {
 
     expect(signUpResponse.statusCode).toBe(200);
     expect(signUpResponse.json().user.email).toBe(email);
-    expect(signUpResponse.headers["set-cookie"]).toBeDefined();
+    expect(signUpResponse.headers["set-cookie"]).toBeUndefined();
+
+    const unverifiedSignInResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/sign-in/email",
+      headers: requestHeaders,
+      payload: {
+        email,
+        password,
+      },
+    });
+    expect(unverifiedSignInResponse.statusCode).toBe(403);
+
+    const verificationUrl = new URL(await waitForVerificationUrl(email));
+    const verificationResponse = await app.inject({
+      method: "GET",
+      url: `${verificationUrl.pathname}${verificationUrl.search}`,
+      headers: requestHeaders,
+    });
+    expect(verificationResponse.statusCode).toBe(302);
 
     const signInResponse = await app.inject({
       method: "POST",

@@ -6,7 +6,9 @@
   "scripts": {
     "test": "pnpm -r --if-present test",
     "db:validate": "prisma validate",
-    "db:generate": "prisma generate"
+    "db:generate": "prisma generate",
+    "mail:up": "docker compose up -d mailpit",
+    "mail:down": "docker compose down"
   },
   "keywords": [],
   "author": "",

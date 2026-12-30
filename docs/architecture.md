@@ -2,7 +2,7 @@
 
 ## Status
 
-This document describes the intended architecture. The current repository has a pnpm workspace, a Fastify API with health and Better Auth email/password routes, and Prisma configured for a project-isolated database in the existing DevLab PostgreSQL service. Authentication is covered by a local database integration test. Organizations, product modules, frontend applications, and production email delivery are not implemented yet.
+This document describes the intended architecture. The current repository has a pnpm workspace, a Fastify API with health and Better Auth email/password routes, and Prisma configured for a project-isolated database in the existing DevLab PostgreSQL service. Local email verification uses Mailpit; production SMTP credentials and password-reset delivery are not configured. Organizations, product modules, and frontend applications are not implemented yet.
 
 ## Product boundary
 

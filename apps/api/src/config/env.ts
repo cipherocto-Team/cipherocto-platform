@@ -9,6 +9,20 @@ const envSchema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.string().url(),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  SMTP_HOST: z.string().min(1),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535),
+  SMTP_SECURE: z.enum(["true", "false"]).transform((value) => value === "true"),
+  SMTP_FROM: z.string().email(),
+  SMTP_USERNAME: z.string().min(1).optional(),
+  SMTP_PASSWORD: z.string().min(1).optional(),
+}).superRefine((config, context) => {
+  if (Boolean(config.SMTP_USERNAME) !== Boolean(config.SMTP_PASSWORD)) {
+    context.addIssue({
+      code: "custom",
+      path: ["SMTP_PASSWORD"],
+      message: "SMTP_USERNAME and SMTP_PASSWORD must be configured together",
+    });
+  }
 });
 
 export const env = envSchema.parse(process.env);
