@@ -2,7 +2,7 @@
 
 ## Status
 
-This document describes the intended architecture. The current repository is an early scaffold: it has a pnpm workspace, a Fastify API with a health route and passing API test, and Prisma configured to connect to a project-isolated database in the existing DevLab PostgreSQL service. Domain models, authentication, frontend applications, and the other platform modules are not implemented yet.
+This document describes the intended architecture. The current repository has a pnpm workspace, a Fastify API with health and Better Auth email/password routes, and Prisma configured for a project-isolated database in the existing DevLab PostgreSQL service. Authentication is covered by a local database integration test. Organizations, product modules, frontend applications, and production email delivery are not implemented yet.
 
 ## Product boundary
 
@@ -74,4 +74,4 @@ OctoPDF and Octo Offline Maps must retain basic offline functionality without Co
 
 Each module should have unit tests and, where applicable, API integration, validation, authorization, and database integration tests. Tests must cover tenant isolation and permission boundaries. A successful build alone does not mean a feature is complete.
 
-The current API test exercises the health endpoint only. No database or authentication behavior is implemented or covered yet.
+Current API tests cover the health endpoint and local email/password registration, sign-in, session-cookie issuance, and rejection of an invalid password. Organization authorization and production identity flows remain unimplemented.
