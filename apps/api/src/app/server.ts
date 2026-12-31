@@ -1,5 +1,5 @@
 import { buildApp } from "./app.js";
-import { env } from "./config/env.js";
+import { env } from "../config/env.js";
 
 const start = async (): Promise<void> => {
   const app = buildApp();

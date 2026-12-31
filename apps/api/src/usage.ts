@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { Prisma } from "./generated/prisma/client.js";
 import { z } from "zod";
-import { getBillingAccountAccess, getUserId, replyForAccessError } from "./subscriptions.js";
-import { prisma } from "./lib/prisma.js";
+import { authorizeBillingAccountRequest } from "./service-auth.js";
+import { prisma } from "./infrastructure/database/prisma.js";
 
 const billingAccountParamsSchema = z.object({
   billingAccountId: z.string().uuid(),
@@ -132,11 +132,6 @@ export const registerUsageRoutes = (app: FastifyInstance): void => {
   app.post(
     "/api/v1/billing-accounts/:billingAccountId/usage",
     async (request, reply) => {
-      const userId = await getUserId(request);
-      if (!userId) {
-        return reply.code(401).send({ error: "unauthorized" });
-      }
-
       const parsedParams = billingAccountParamsSchema.safeParse(request.params);
       const parsedBody = recordUsageSchema.safeParse(request.body);
       const parsedIdempotencyKey = idempotencyKeySchema.safeParse(
@@ -159,13 +154,14 @@ export const registerUsageRoutes = (app: FastifyInstance): void => {
         });
       }
 
-      const access = await getBillingAccountAccess(
-        userId,
+      const access = await authorizeBillingAccountRequest(
+        request,
         parsedParams.data.billingAccountId,
-        "read",
+        parsedBody.data.productKey,
+        "usage:write",
       );
       if (!("billingAccountId" in access)) {
-        return replyForAccessError(reply, access);
+        return reply.code(access.statusCode).send({ error: access.error });
       }
 
       const { productKey, featureKey, quantity } = parsedBody.data;
@@ -279,11 +275,6 @@ export const registerUsageRoutes = (app: FastifyInstance): void => {
   app.get(
     "/api/v1/billing-accounts/:billingAccountId/usage",
     async (request, reply) => {
-      const userId = await getUserId(request);
-      if (!userId) {
-        return reply.code(401).send({ error: "unauthorized" });
-      }
-
       const parsedParams = billingAccountParamsSchema.safeParse(request.params);
       const parsedQuery = usageQuerySchema.safeParse(request.query);
       if (!parsedParams.success || !parsedQuery.success) {
@@ -296,13 +287,14 @@ export const registerUsageRoutes = (app: FastifyInstance): void => {
         });
       }
 
-      const access = await getBillingAccountAccess(
-        userId,
+      const access = await authorizeBillingAccountRequest(
+        request,
         parsedParams.data.billingAccountId,
-        "read",
+        parsedQuery.data.productKey,
+        "usage:read",
       );
       if (!("billingAccountId" in access)) {
-        return replyForAccessError(reply, access);
+        return reply.code(access.statusCode).send({ error: access.error });
       }
 
       const now = new Date();

@@ -7,7 +7,7 @@ import {
   getUserId,
   replyForAccessError,
 } from "./subscriptions.js";
-import { prisma } from "./lib/prisma.js";
+import { prisma } from "./infrastructure/database/prisma.js";
 import {
   RazorpayApiError,
   type RazorpayGateway,

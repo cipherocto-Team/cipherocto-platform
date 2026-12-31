@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { prisma } from "./lib/prisma.js";
-import { requirePlatformAdmin } from "./lib/platform-admin.js";
+import { prisma } from "./infrastructure/database/prisma.js";
+import { requirePlatformAdmin } from "./common/middleware/platform-admin.js";
 
 const productKeySchema = z
   .string()

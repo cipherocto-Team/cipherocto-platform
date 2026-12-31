@@ -2,7 +2,7 @@ import { fromNodeHeaders } from "better-auth/node";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { auth } from "./auth.js";
-import { prisma } from "./lib/prisma.js";
+import { prisma } from "./infrastructure/database/prisma.js";
 
 const isValidLocale = (value: string): boolean => {
   try {

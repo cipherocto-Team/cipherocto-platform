@@ -47,6 +47,8 @@ Each subscription has at most one `PaymentTransaction`, with unique provider ord
 
 `UsageRecord` stores positive integer usage against a billing account, limit feature, and entitlement-period window. The account-scoped idempotency key prevents duplicate increments; a unique constraint enforces this across concurrent requests. Meter writes lock the billing-account row before checking the period aggregate and inserting, so concurrent increments cannot exceed a finite effective limit. Records are append-only through the API. Usage reads and writes require billing-account read access, and metering is rejected for boolean features or when there is no active entitlement.
 
+`ServiceClient` belongs to one application and stores only a hash of its high-entropy client secret. `ServiceScope` assigns allowed scopes to a client. `ServiceAccessToken` stores only the hash of a random short-lived bearer token, its scope subset, expiry, and optional revocation time. Revoking a client invalidates its access tokens immediately; individual tokens can also be revoked. Application and product status are checked whenever a token is issued or used.
+
 ## Relational and operational rules
 
 - Use UUID primary keys and explicit foreign keys.

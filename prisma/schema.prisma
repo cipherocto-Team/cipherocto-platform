@@ -387,17 +387,59 @@ model UsageRecord {
 }
 
 model Application {
-  id          String            @id @default(uuid()) @db.Uuid
-  productId   String            @db.Uuid
-  key         String            @db.VarChar(80)
-  name        String            @db.VarChar(120)
-  description String?           @db.VarChar(2000)
-  status      ApplicationStatus @default(DRAFT)
-  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
-  product     Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  id             String            @id @default(uuid()) @db.Uuid
+  productId      String            @db.Uuid
+  key            String            @db.VarChar(80)
+  name           String            @db.VarChar(120)
+  description    String?           @db.VarChar(2000)
+  status         ApplicationStatus @default(DRAFT)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+  product        Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  serviceClients ServiceClient[]
 
   @@unique([productId, key])
   @@index([productId, status, key])
   @@map("applications")
+}
+
+model ServiceClient {
+  id            String               @id @default(uuid()) @db.Uuid
+  applicationId String               @db.Uuid
+  clientId      String               @unique @db.VarChar(80)
+  name          String               @db.VarChar(120)
+  secretHash    String               @db.Char(64)
+  revokedAt     DateTime?            @db.Timestamptz(3)
+  createdAt     DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime             @updatedAt @db.Timestamptz(3)
+  application   Application          @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  scopes        ServiceScope[]
+  accessTokens  ServiceAccessToken[]
+
+  @@index([applicationId, revokedAt])
+  @@map("service_clients")
+}
+
+model ServiceScope {
+  serviceClientId String        @db.Uuid
+  scope           String        @db.VarChar(80)
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+  serviceClient   ServiceClient @relation(fields: [serviceClientId], references: [id], onDelete: Cascade)
+
+  @@id([serviceClientId, scope])
+  @@map("service_scopes")
+}
+
+model ServiceAccessToken {
+  id              String        @id @default(uuid()) @db.Uuid
+  serviceClientId String        @db.Uuid
+  tokenHash       String        @unique @db.Char(64)
+  scopes          String[]      @default([])
+  expiresAt       DateTime      @db.Timestamptz(3)
+  revokedAt       DateTime?     @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+  serviceClient   ServiceClient @relation(fields: [serviceClientId], references: [id], onDelete: Cascade)
+
+  @@index([serviceClientId, expiresAt])
+  @@map("service_access_tokens")
 }

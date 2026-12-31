@@ -3,8 +3,8 @@ import { fromNodeHeaders } from "better-auth/node";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { auth } from "./auth.js";
-import { sendOrganizationInvitationEmail } from "./lib/mailer.js";
-import { prisma } from "./lib/prisma.js";
+import { sendOrganizationInvitationEmail } from "./infrastructure/email/mailer.js";
+import { prisma } from "./infrastructure/database/prisma.js";
 
 const invitationLifetimeMs = 7 * 24 * 60 * 60 * 1000;
 

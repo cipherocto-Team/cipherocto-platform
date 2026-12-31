@@ -1,5 +1,5 @@
 import nodemailer from "nodemailer";
-import { env } from "../config/env.js";
+import { env } from "../../config/env.js";
 
 const auth =
   env.SMTP_USERNAME && env.SMTP_PASSWORD

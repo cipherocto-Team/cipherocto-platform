@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { getBillingAccountAccess, getUserId, replyForAccessError } from "./subscriptions.js";
-import { prisma } from "./lib/prisma.js";
-import { requirePlatformAdmin } from "./lib/platform-admin.js";
+import { authorizeBillingAccountRequest } from "./service-auth.js";
+import { prisma } from "./infrastructure/database/prisma.js";
+import { requirePlatformAdmin } from "./common/middleware/platform-admin.js";
 
 const featureKeySchema = z
   .string()
@@ -318,11 +318,6 @@ export const registerEntitlementRoutes = (
   app.get(
     "/api/v1/billing-accounts/:billingAccountId/entitlements",
     async (request, reply) => {
-      const userId = await getUserId(request);
-      if (!userId) {
-        return reply.code(401).send({ error: "unauthorized" });
-      }
-
       const parsedParams = billingAccountParamsSchema.safeParse(request.params);
       const parsedQuery = listEntitlementsQuerySchema.safeParse(request.query);
       if (!parsedParams.success || !parsedQuery.success) {
@@ -335,13 +330,14 @@ export const registerEntitlementRoutes = (
         });
       }
 
-      const access = await getBillingAccountAccess(
-        userId,
+      const access = await authorizeBillingAccountRequest(
+        request,
         parsedParams.data.billingAccountId,
-        "read",
+        parsedQuery.data.productKey,
+        "entitlements:read",
       );
       if (!("billingAccountId" in access)) {
-        return replyForAccessError(reply, access);
+        return reply.code(access.statusCode).send({ error: access.error });
       }
 
       const product = await prisma.product.findUnique({
