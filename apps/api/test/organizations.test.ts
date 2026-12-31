@@ -206,6 +206,251 @@ describe("organization API", () => {
     expect(ownerReadResponse.json().role).toBe("OWNER");
   });
 
+  it("lists paginated members only for organization members", async () => {
+    const { cookie: ownerCookie } = await signInUser();
+    const createResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/organizations",
+      headers: { cookie: ownerCookie },
+      payload: { name: "Member List Organization" },
+    });
+    expect(createResponse.statusCode).toBe(201);
+    const organizationId = createResponse.json().organization.id as string;
+    organizationIds.push(organizationId);
+
+    const firstMember = await signInUser();
+    const secondMember = await signInUser();
+    const memberUsers = await prisma.user.findMany({
+      where: { email: { in: [firstMember.email, secondMember.email] } },
+      select: { id: true },
+    });
+    await prisma.organizationMembership.createMany({
+      data: memberUsers.map(({ id }) => ({
+        organizationId,
+        userId: id,
+        role: "MEMBER" as const,
+      })),
+    });
+
+    const firstPage = await app.inject({
+      method: "GET",
+      url: `/api/v1/organizations/${organizationId}/members?pageSize=2`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(firstPage.statusCode).toBe(200);
+    expect(firstPage.json().members).toHaveLength(2);
+    expect(firstPage.json().pagination.pageSize).toBe(2);
+    const nextCursor = firstPage.json().pagination.nextCursor as string;
+    expect(nextCursor).toBeTruthy();
+
+    const secondPage = await app.inject({
+      method: "GET",
+      url: `/api/v1/organizations/${organizationId}/members?pageSize=2&cursor=${nextCursor}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(secondPage.statusCode).toBe(200);
+    expect(secondPage.json().members).toHaveLength(1);
+    expect(secondPage.json().pagination.nextCursor).toBeNull();
+
+    const invalidPageResponse = await app.inject({
+      method: "GET",
+      url: `/api/v1/organizations/${organizationId}/members?pageSize=101`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(invalidPageResponse.statusCode).toBe(400);
+
+    const { cookie: outsiderCookie } = await signInUser();
+    const outsiderResponse = await app.inject({
+      method: "GET",
+      url: `/api/v1/organizations/${organizationId}/members`,
+      headers: { cookie: outsiderCookie },
+    });
+    expect(outsiderResponse.statusCode).toBe(404);
+  });
+
+  it("allows only owners to change non-owner roles", async () => {
+    const owner = await signInUser();
+    const createResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/organizations",
+      headers: { cookie: owner.cookie },
+      payload: { name: "Member Role Organization" },
+    });
+    expect(createResponse.statusCode).toBe(201);
+    const organizationId = createResponse.json().organization.id as string;
+    organizationIds.push(organizationId);
+
+    const admin = await signInUser();
+    const member = await signInUser();
+    const users = await prisma.user.findMany({
+      where: { email: { in: [admin.email, member.email] } },
+      select: { id: true, email: true },
+    });
+    const adminUser = users.find(({ email }) => email === admin.email);
+    const memberUser = users.find(({ email }) => email === member.email);
+    if (!adminUser || !memberUser) {
+      throw new Error("Test users were not created");
+    }
+    await prisma.organizationMembership.createMany({
+      data: [
+        { organizationId, userId: adminUser.id, role: "ADMIN" },
+        { organizationId, userId: memberUser.id, role: "MEMBER" },
+      ],
+    });
+
+    const adminRoleChange = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/organizations/${organizationId}/members/${memberUser.id}/role`,
+      headers: { cookie: admin.cookie },
+      payload: { role: "ADMIN" },
+    });
+    expect(adminRoleChange.statusCode).toBe(403);
+
+    const ownerRoleChange = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/organizations/${organizationId}/members/${memberUser.id}/role`,
+      headers: { cookie: owner.cookie },
+      payload: { role: "ADMIN" },
+    });
+    expect(ownerRoleChange.statusCode).toBe(200);
+    expect(ownerRoleChange.json().membership).toEqual({
+      userId: memberUser.id,
+      role: "ADMIN",
+    });
+
+    const ownerRoleDemotion = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/organizations/${organizationId}/members/${memberUser.id}/role`,
+      headers: { cookie: owner.cookie },
+      payload: { role: "MEMBER" },
+    });
+    expect(ownerRoleDemotion.statusCode).toBe(200);
+
+    const ownerSelfChange = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/organizations/${organizationId}/members/${(await prisma.user.findUniqueOrThrow({
+        where: { email: owner.email },
+        select: { id: true },
+      })).id}/role`,
+      headers: { cookie: owner.cookie },
+      payload: { role: "MEMBER" },
+    });
+    expect(ownerSelfChange.statusCode).toBe(409);
+
+    const invalidRole = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/organizations/${organizationId}/members/${memberUser.id}/role`,
+      headers: { cookie: owner.cookie },
+      payload: { role: "OWNER" },
+    });
+    expect(invalidRole.statusCode).toBe(400);
+  });
+
+  it("restricts member removal and prevents an ownerless organization", async () => {
+    const owner = await signInUser();
+    const createResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/organizations",
+      headers: { cookie: owner.cookie },
+      payload: { name: "Member Removal Organization" },
+    });
+    expect(createResponse.statusCode).toBe(201);
+    const organizationId = createResponse.json().organization.id as string;
+    organizationIds.push(organizationId);
+
+    const admin = await signInUser();
+    const secondAdmin = await signInUser();
+    const regularMember = await signInUser();
+    const leavingMember = await signInUser();
+    const users = await prisma.user.findMany({
+      where: {
+        email: {
+          in: [
+            admin.email,
+            secondAdmin.email,
+            regularMember.email,
+            leavingMember.email,
+          ],
+        },
+      },
+      select: { id: true, email: true },
+    });
+    const adminUser = users.find(({ email }) => email === admin.email);
+    const secondAdminUser = users.find(
+      ({ email }) => email === secondAdmin.email,
+    );
+    const regularMemberUser = users.find(
+      ({ email }) => email === regularMember.email,
+    );
+    const leavingMemberUser = users.find(
+      ({ email }) => email === leavingMember.email,
+    );
+    if (
+      !adminUser ||
+      !secondAdminUser ||
+      !regularMemberUser ||
+      !leavingMemberUser
+    ) {
+      throw new Error("Test users were not created");
+    }
+    await prisma.organizationMembership.createMany({
+      data: [
+        { organizationId, userId: adminUser.id, role: "ADMIN" },
+        { organizationId, userId: secondAdminUser.id, role: "ADMIN" },
+        { organizationId, userId: regularMemberUser.id, role: "MEMBER" },
+        { organizationId, userId: leavingMemberUser.id, role: "MEMBER" },
+      ],
+    });
+
+    const adminCannotRemoveAdmin = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/organizations/${organizationId}/members/${secondAdminUser.id}`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(adminCannotRemoveAdmin.statusCode).toBe(403);
+
+    const adminRemoveMember = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/organizations/${organizationId}/members/${regularMemberUser.id}`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(adminRemoveMember.statusCode).toBe(204);
+
+    const ownerCannotLeave = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/organizations/${organizationId}/members/${(await prisma.user.findUniqueOrThrow({
+        where: { email: owner.email },
+        select: { id: true },
+      })).id}`,
+      headers: { cookie: owner.cookie },
+    });
+    expect(ownerCannotLeave.statusCode).toBe(409);
+
+    const ownerRemoveAdmin = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/organizations/${organizationId}/members/${adminUser.id}`,
+      headers: { cookie: owner.cookie },
+    });
+    expect(ownerRemoveAdmin.statusCode).toBe(204);
+
+    const memberLeaves = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/organizations/${organizationId}/members/${leavingMemberUser.id}`,
+      headers: { cookie: leavingMember.cookie },
+    });
+    expect(memberLeaves.statusCode).toBe(204);
+
+    const removedMembership = await prisma.organizationMembership.findUnique({
+      where: {
+        organizationId_userId: {
+          organizationId,
+          userId: leavingMemberUser.id,
+        },
+      },
+    });
+    expect(removedMembership).toBeNull();
+  });
+
   it("sends an invitation and accepts it only for the verified invited email", async () => {
     const { cookie: ownerCookie } = await signInUser();
     const createOrganizationResponse = await app.inject({
