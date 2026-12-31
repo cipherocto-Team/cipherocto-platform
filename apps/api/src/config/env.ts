@@ -15,6 +15,9 @@ const envSchema = z.object({
   SMTP_FROM: z.string().email(),
   SMTP_USERNAME: z.string().min(1).optional(),
   SMTP_PASSWORD: z.string().min(1).optional(),
+  RAZORPAY_KEY_ID: z.string().min(1).optional(),
+  RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
   PLATFORM_ADMIN_EMAILS: z
     .string()
     .default("")
@@ -31,6 +34,13 @@ const envSchema = z.object({
       code: "custom",
       path: ["SMTP_PASSWORD"],
       message: "SMTP_USERNAME and SMTP_PASSWORD must be configured together",
+    });
+  }
+  if (Boolean(config.RAZORPAY_KEY_ID) !== Boolean(config.RAZORPAY_KEY_SECRET)) {
+    context.addIssue({
+      code: "custom",
+      path: ["RAZORPAY_KEY_SECRET"],
+      message: "RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be configured together",
     });
   }
 });

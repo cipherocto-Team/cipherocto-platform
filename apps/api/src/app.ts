@@ -4,12 +4,15 @@ import { auth } from "./auth.js";
 import { registerBillingRoutes } from "./billing.js";
 import { env } from "./config/env.js";
 import { registerOrganizationRoutes } from "./organizations.js";
+import { registerPaymentRoutes } from "./payments.js";
 import { registerProfileRoutes } from "./profiles.js";
 import { registerProductRoutes } from "./products.js";
+import { createRazorpayGateway, type RazorpayGateway } from "./razorpay.js";
 import { registerSubscriptionRoutes } from "./subscriptions.js";
 
 export const buildApp = (options: {
   platformAdminEmails?: ReadonlySet<string>;
+  razorpayGateway?: RazorpayGateway;
 } = {}): FastifyInstance => {
   const app = Fastify({
     logger: {
@@ -33,6 +36,20 @@ export const buildApp = (options: {
     options.platformAdminEmails ?? new Set(env.PLATFORM_ADMIN_EMAILS),
   );
   registerSubscriptionRoutes(app);
+  const razorpayGateway =
+    options.razorpayGateway ??
+    createRazorpayGateway({
+      ...(env.RAZORPAY_KEY_ID ? { keyId: env.RAZORPAY_KEY_ID } : {}),
+      ...(env.RAZORPAY_KEY_SECRET
+        ? { keySecret: env.RAZORPAY_KEY_SECRET }
+        : {}),
+      ...(env.RAZORPAY_WEBHOOK_SECRET
+        ? { webhookSecret: env.RAZORPAY_WEBHOOK_SECRET }
+        : {}),
+    });
+  app.register(async (paymentsApp) => {
+    await registerPaymentRoutes(paymentsApp, razorpayGateway);
+  });
 
   app.route({
     method: ["GET", "POST"],

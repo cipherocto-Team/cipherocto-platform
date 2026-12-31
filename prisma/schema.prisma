@@ -239,28 +239,75 @@ enum SubscriptionStatus {
 }
 
 model Subscription {
-  id                    String             @id @default(uuid()) @db.Uuid
-  billingAccountId      String             @db.Uuid
-  planId                String             @db.Uuid
-  requestedByUserId     String             @db.Uuid
-  idempotencyKey        String             @db.VarChar(128)
+  id                    String              @id @default(uuid()) @db.Uuid
+  billingAccountId      String              @db.Uuid
+  planId                String              @db.Uuid
+  requestedByUserId     String              @db.Uuid
+  idempotencyKey        String              @db.VarChar(128)
   amountMinor           Int
-  currencyCode          String             @db.VarChar(3)
+  currencyCode          String              @db.VarChar(3)
   billingInterval       BillingInterval
-  status                SubscriptionStatus @default(PENDING)
-  currentPeriodStartsAt DateTime?          @db.Timestamptz(3)
-  currentPeriodEndsAt   DateTime?          @db.Timestamptz(3)
-  canceledAt            DateTime?          @db.Timestamptz(3)
-  createdAt             DateTime           @default(now()) @db.Timestamptz(3)
-  updatedAt             DateTime           @updatedAt @db.Timestamptz(3)
-  billingAccount        BillingAccount     @relation(fields: [billingAccountId], references: [id], onDelete: Restrict)
-  plan                  Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
-  requestedBy           User               @relation("SubscriptionRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  status                SubscriptionStatus  @default(PENDING)
+  currentPeriodStartsAt DateTime?           @db.Timestamptz(3)
+  currentPeriodEndsAt   DateTime?           @db.Timestamptz(3)
+  canceledAt            DateTime?           @db.Timestamptz(3)
+  createdAt             DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime            @updatedAt @db.Timestamptz(3)
+  billingAccount        BillingAccount      @relation(fields: [billingAccountId], references: [id], onDelete: Restrict)
+  plan                  Plan                @relation(fields: [planId], references: [id], onDelete: Restrict)
+  requestedBy           User                @relation("SubscriptionRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  paymentTransaction    PaymentTransaction?
 
   @@unique([billingAccountId, idempotencyKey])
   @@index([billingAccountId, id])
   @@index([planId, status])
   @@map("subscriptions")
+}
+
+enum PaymentProvider {
+  RAZORPAY
+
+  @@map("payment_provider")
+}
+
+enum PaymentTransactionStatus {
+  CREATED
+  CAPTURED
+
+  @@map("payment_transaction_status")
+}
+
+model PaymentTransaction {
+  id                String                   @id @default(uuid()) @db.Uuid
+  subscriptionId    String                   @unique @db.Uuid
+  provider          PaymentProvider
+  receipt           String                   @unique @db.VarChar(40)
+  providerOrderId   String                   @unique @db.VarChar(64)
+  providerPaymentId String?                  @unique @db.VarChar(64)
+  amountMinor       Int
+  currencyCode      String                   @db.VarChar(3)
+  status            PaymentTransactionStatus @default(CREATED)
+  capturedAt        DateTime?                @db.Timestamptz(3)
+  createdAt         DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime                 @updatedAt @db.Timestamptz(3)
+  subscription      Subscription             @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  webhookEvents     PaymentWebhookEvent[]
+
+  @@map("payment_transactions")
+}
+
+model PaymentWebhookEvent {
+  id                   String              @id @default(uuid()) @db.Uuid
+  provider             PaymentProvider
+  providerEventId      String              @db.VarChar(128)
+  eventType            String              @db.VarChar(100)
+  paymentTransactionId String?             @db.Uuid
+  receivedAt           DateTime            @default(now()) @db.Timestamptz(3)
+  paymentTransaction   PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, providerEventId])
+  @@index([paymentTransactionId])
+  @@map("payment_webhook_events")
 }
 
 model Application {

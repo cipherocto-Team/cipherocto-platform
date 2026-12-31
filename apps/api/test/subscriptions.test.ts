@@ -1,8 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/lib/prisma.js";
+import { createRazorpayGateway } from "../src/razorpay.js";
 
 const password = "Local-Subscription-Test-123!";
 
@@ -12,10 +13,38 @@ describe("subscription API", () => {
   let organizationIds: string[];
   let platformAdminEmails: Set<string>;
   let productIds: string[];
+  let webhookEventIds: string[];
+  let createdOrderCount: number;
 
   beforeEach(() => {
     platformAdminEmails = new Set();
-    app = buildApp({ platformAdminEmails });
+    webhookEventIds = [];
+    createdOrderCount = 0;
+    const razorpayGateway = createRazorpayGateway({
+      keyId: "rzp_test_public",
+      keySecret: "test-secret-not-a-real-key",
+      webhookSecret: "test-webhook-secret",
+      fetchImplementation: async (_input, init) => {
+        createdOrderCount += 1;
+        const orderRequest = JSON.parse(String(init?.body)) as {
+          amount: number;
+          currency: string;
+          receipt: string;
+        };
+        return new Response(
+          JSON.stringify({
+            id: `order_${randomUUID()}`,
+            ...orderRequest,
+            status: "created",
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        );
+      },
+    });
+    app = buildApp({ platformAdminEmails, razorpayGateway });
     emails = [];
     organizationIds = [];
     productIds = [];
@@ -28,6 +57,27 @@ describe("subscription API", () => {
     });
     const userIds = users.map(({ id }) => id);
 
+    const subscriptions = await prisma.subscription.findMany({
+      where: { requestedByUserId: { in: userIds } },
+      select: { id: true },
+    });
+    const subscriptionIds = subscriptions.map(({ id }) => id);
+    const paymentTransactions = await prisma.paymentTransaction.findMany({
+      where: { subscriptionId: { in: subscriptionIds } },
+      select: { id: true },
+    });
+    const paymentTransactionIds = paymentTransactions.map(({ id }) => id);
+    await prisma.paymentWebhookEvent.deleteMany({
+      where: {
+        OR: [
+          { providerEventId: { in: webhookEventIds } },
+          { paymentTransactionId: { in: paymentTransactionIds } },
+        ],
+      },
+    });
+    await prisma.paymentTransaction.deleteMany({
+      where: { id: { in: paymentTransactionIds } },
+    });
     await prisma.subscription.deleteMany({
       where: { requestedByUserId: { in: userIds } },
     });
@@ -131,6 +181,7 @@ describe("subscription API", () => {
     productId: string,
     key: string,
     status: "DRAFT" | "ACTIVE" = "ACTIVE",
+    amountMinor = 1299,
   ): Promise<string> => {
     const createResponse = await app.inject({
       method: "POST",
@@ -139,7 +190,7 @@ describe("subscription API", () => {
       payload: {
         key,
         name: `Subscription ${key}`,
-        amountMinor: 1299,
+        amountMinor,
         currencyCode: "USD",
         billingInterval: "MONTHLY",
       },
@@ -186,6 +237,13 @@ describe("subscription API", () => {
       "draft",
       "DRAFT",
     );
+    const freePlanId = await createPlan(
+      owner.cookie,
+      secondProduct.id,
+      "free",
+      "ACTIVE",
+      0,
+    );
 
     const unauthenticated = await app.inject({
       method: "GET",
@@ -229,6 +287,20 @@ describe("subscription API", () => {
       payload: { planId: draftPlanId },
     });
     expect(draftPlanRequest.statusCode).toBe(404);
+
+    const freePlanRequest = await app.inject({
+      method: "POST",
+      url: `/api/v1/billing-accounts/${billingAccountId}/subscriptions`,
+      headers: {
+        cookie: owner.cookie,
+        "idempotency-key": randomUUID(),
+      },
+      payload: { planId: freePlanId },
+    });
+    expect(freePlanRequest.statusCode).toBe(409);
+    expect(freePlanRequest.json()).toMatchObject({
+      error: "free_plan_not_supported",
+    });
 
     const idempotencyKey = randomUUID();
     const createResponse = await app.inject({
@@ -311,6 +383,205 @@ describe("subscription API", () => {
     });
     expect(repeatedCancel.statusCode).toBe(200);
     expect(repeatedCancel.json().subscription.id).toBe(createdSubscription.id);
+  });
+
+  it("creates idempotent Razorpay orders and activates only verified captured payments", async () => {
+    const owner = await signInUser();
+    platformAdminEmails.add(owner.email);
+    const stranger = await signInUser();
+    const accountResponse = await app.inject({
+      method: "PUT",
+      url: "/api/v1/users/me/billing-account",
+      headers: { cookie: owner.cookie },
+    });
+    const billingAccountId = accountResponse.json().billingAccount.id as string;
+    const product = await createProduct(owner.cookie);
+    const planId = await createPlan(owner.cookie, product.id, "razorpay");
+    const subscriptionUrl = `/api/v1/billing-accounts/${billingAccountId}/subscriptions`;
+    const createdSubscriptionResponse = await app.inject({
+      method: "POST",
+      url: subscriptionUrl,
+      headers: {
+        cookie: owner.cookie,
+        "idempotency-key": randomUUID(),
+      },
+      payload: { planId },
+    });
+    const subscriptionId = createdSubscriptionResponse.json().subscription
+      .id as string;
+    const checkoutUrl = `${subscriptionUrl}/${subscriptionId}/checkout`;
+
+    const unauthorized = await app.inject({
+      method: "POST",
+      url: checkoutUrl,
+      payload: {},
+    });
+    expect(unauthorized.statusCode).toBe(401);
+
+    const inaccessible = await app.inject({
+      method: "POST",
+      url: checkoutUrl,
+      headers: { cookie: stranger.cookie },
+      payload: {},
+    });
+    expect(inaccessible.statusCode).toBe(404);
+
+    const checkoutResponse = await app.inject({
+      method: "POST",
+      url: checkoutUrl,
+      headers: { cookie: owner.cookie },
+      payload: {},
+    });
+    expect(checkoutResponse.statusCode).toBe(201);
+    const checkout = checkoutResponse.json().checkout as {
+      keyId: string;
+      orderId: string;
+      amount: number;
+      currency: string;
+      receipt: string;
+    };
+    expect(checkout).toMatchObject({
+      keyId: "rzp_test_public",
+      amount: 1299,
+      currency: "USD",
+    });
+    expect(JSON.stringify(checkoutResponse.json())).not.toContain(
+      "test-secret-not-a-real-key",
+    );
+    expect(createdOrderCount).toBe(1);
+
+    const repeatedCheckout = await app.inject({
+      method: "POST",
+      url: checkoutUrl,
+      headers: { cookie: owner.cookie },
+      payload: {},
+    });
+    expect(repeatedCheckout.statusCode).toBe(200);
+    expect(repeatedCheckout.json().checkout).toEqual(checkout);
+    expect(createdOrderCount).toBe(1);
+
+    const cancelWhilePaying = await app.inject({
+      method: "POST",
+      url: `${subscriptionUrl}/${subscriptionId}/cancel`,
+      headers: { cookie: owner.cookie },
+    });
+    expect(cancelWhilePaying.statusCode).toBe(409);
+    expect(cancelWhilePaying.json()).toMatchObject({
+      error: "payment_in_progress",
+    });
+
+    const sendWebhook = async (eventId: string, payload: unknown) => {
+      webhookEventIds.push(eventId);
+      const rawBody = JSON.stringify(payload);
+      const signature = createHmac("sha256", "test-webhook-secret")
+        .update(rawBody)
+        .digest("hex");
+      return app.inject({
+        method: "POST",
+        url: "/api/v1/payments/razorpay/webhook",
+        headers: {
+          "content-type": "application/json",
+          "x-razorpay-event-id": eventId,
+          "x-razorpay-signature": signature,
+        },
+        payload: rawBody,
+      });
+    };
+    const capturedEvent = (order: typeof checkout, amount = order.amount) => ({
+      event: "payment.captured",
+      payload: {
+        payment: {
+          entity: {
+            id: `pay_${randomUUID()}`,
+            order_id: order.orderId,
+            amount,
+            currency: order.currency,
+            status: "captured",
+            captured: true,
+          },
+        },
+      },
+    });
+
+    const invalidSignature = await app.inject({
+      method: "POST",
+      url: "/api/v1/payments/razorpay/webhook",
+      headers: {
+        "content-type": "application/json",
+        "x-razorpay-event-id": randomUUID(),
+        "x-razorpay-signature": "invalid",
+      },
+      payload: JSON.stringify(capturedEvent(checkout)),
+    });
+    expect(invalidSignature.statusCode).toBe(400);
+
+    const eventId = `evt_${randomUUID()}`;
+    const capturedResponse = await sendWebhook(
+      eventId,
+      capturedEvent(checkout),
+    );
+    expect(capturedResponse.statusCode).toBe(200);
+    expect(capturedResponse.json()).toMatchObject({
+      received: true,
+      duplicate: false,
+    });
+    const duplicateResponse = await sendWebhook(
+      eventId,
+      capturedEvent(checkout),
+    );
+    expect(duplicateResponse.statusCode).toBe(200);
+    expect(duplicateResponse.json()).toMatchObject({
+      received: true,
+      duplicate: true,
+    });
+
+    const activatedSubscription = await prisma.subscription.findUniqueOrThrow({
+      where: { id: subscriptionId },
+      select: {
+        status: true,
+        currentPeriodStartsAt: true,
+        currentPeriodEndsAt: true,
+      },
+    });
+    expect(activatedSubscription.status).toBe("ACTIVE");
+    expect(activatedSubscription.currentPeriodStartsAt).toBeInstanceOf(Date);
+    expect(
+      activatedSubscription.currentPeriodEndsAt!.getTime(),
+    ).toBeGreaterThan(activatedSubscription.currentPeriodStartsAt!.getTime());
+    expect(
+      await prisma.paymentTransaction.count({
+        where: { subscriptionId, status: "CAPTURED" },
+      }),
+    ).toBe(1);
+
+    const secondSubscriptionResponse = await app.inject({
+      method: "POST",
+      url: subscriptionUrl,
+      headers: {
+        cookie: owner.cookie,
+        "idempotency-key": randomUUID(),
+      },
+      payload: { planId },
+    });
+    const secondSubscriptionId = secondSubscriptionResponse.json().subscription
+      .id as string;
+    const secondCheckoutResponse = await app.inject({
+      method: "POST",
+      url: `${subscriptionUrl}/${secondSubscriptionId}/checkout`,
+      headers: { cookie: owner.cookie },
+      payload: {},
+    });
+    const secondCheckout = secondCheckoutResponse.json().checkout as typeof checkout;
+    const mismatchResponse = await sendWebhook(
+      `evt_${randomUUID()}`,
+      capturedEvent(secondCheckout, secondCheckout.amount + 1),
+    );
+    expect(mismatchResponse.statusCode).toBe(200);
+    const stillPending = await prisma.subscription.findUniqueOrThrow({
+      where: { id: secondSubscriptionId },
+      select: { status: true },
+    });
+    expect(stillPending.status).toBe("PENDING");
   });
 
   it("allows organization owners to manage subscriptions and admins to read them", async () => {

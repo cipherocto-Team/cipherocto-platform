@@ -54,20 +54,22 @@ const subscriptionSelect = {
   },
 } as const;
 
-type BillingAccountAccess =
+export type BillingAccountAccess =
   | { billingAccountId: string }
   | { statusCode: 403 | 404; error: string };
 
 type BillingAccountAction = "read" | "manage";
 
-const getUserId = async (request: FastifyRequest): Promise<string | null> => {
+export const getUserId = async (
+  request: FastifyRequest,
+): Promise<string | null> => {
   const session = await auth.api.getSession({
     headers: fromNodeHeaders(request.headers),
   });
   return session?.user.id ?? null;
 };
 
-const getBillingAccountAccess = async (
+export const getBillingAccountAccess = async (
   userId: string,
   billingAccountId: string,
   action: BillingAccountAction,
@@ -118,7 +120,7 @@ const getBillingAccountAccess = async (
   return { billingAccountId: billingAccount.id };
 };
 
-const replyForAccessError = (
+export const replyForAccessError = (
   reply: FastifyReply,
   access: Extract<BillingAccountAccess, { statusCode: 403 | 404 }>,
 ) => reply.code(access.statusCode).send({ error: access.error });
@@ -268,6 +270,9 @@ export const registerSubscriptionRoutes = (app: FastifyInstance): void => {
       ) {
         return reply.code(404).send({ error: "plan_not_found" });
       }
+      if (plan.amountMinor === 0) {
+        return reply.code(409).send({ error: "free_plan_not_supported" });
+      }
 
       try {
         const subscription = await prisma.subscription.create({
@@ -340,45 +345,56 @@ export const registerSubscriptionRoutes = (app: FastifyInstance): void => {
         id: parsedParams.data.subscriptionId,
         billingAccountId: access.billingAccountId,
       };
-      const current = await prisma.subscription.findFirst({
-        where: subscriptionWhere,
-        select: { id: true, status: true },
-      });
-      if (!current) {
-        return reply.code(404).send({ error: "subscription_not_found" });
-      }
-      if (current.status === "CANCELED") {
-        const subscription = await prisma.subscription.findUniqueOrThrow({
-          where: { id: current.id },
-          select: subscriptionSelect,
-        });
-        return { subscription };
-      }
-      if (current.status !== "PENDING") {
-        return reply.code(409).send({ error: "subscription_not_pending" });
-      }
-
-      const canceled = await prisma.subscription.updateMany({
-        where: { ...subscriptionWhere, status: "PENDING" },
-        data: { status: "CANCELED", canceledAt: new Date() },
-      });
-      if (canceled.count === 0) {
-        const latest = await prisma.subscription.findFirst({
+      const outcome = await prisma.$transaction(async (transaction) => {
+        await transaction.$queryRaw`
+          SELECT "id"
+          FROM "subscriptions"
+          WHERE "id" = ${subscriptionWhere.id}::uuid
+            AND "billingAccountId" = ${subscriptionWhere.billingAccountId}::uuid
+          FOR UPDATE
+        `;
+        const current = await transaction.subscription.findFirst({
           where: subscriptionWhere,
           select: { id: true, status: true },
         });
-        if (latest?.status === "CANCELED") {
-          const subscription = await prisma.subscription.findUniqueOrThrow({
-            where: { id: latest.id },
-            select: subscriptionSelect,
-          });
-          return { subscription };
+        if (!current) {
+          return "not_found" as const;
         }
+        if (current.status === "CANCELED") {
+          return "canceled" as const;
+        }
+        if (current.status !== "PENDING") {
+          return "not_pending" as const;
+        }
+
+        const payment = await transaction.paymentTransaction.findUnique({
+          where: { subscriptionId: current.id },
+          select: { id: true },
+        });
+        if (payment) {
+          return "payment_in_progress" as const;
+        }
+
+        await transaction.subscription.update({
+          where: { id: current.id },
+          data: { status: "CANCELED", canceledAt: new Date() },
+        });
+        return "canceled" as const;
+      });
+      if (outcome === "not_found") {
+        return reply.code(404).send({ error: "subscription_not_found" });
+      }
+      if (outcome === "payment_in_progress") {
+        return reply.code(409).send({ error: "payment_in_progress" });
+      }
+      if (outcome === "not_pending") {
         return reply.code(409).send({ error: "subscription_not_pending" });
       }
 
       const subscription = await prisma.subscription.findUniqueOrThrow({
-        where: { id: current.id },
+        where: {
+          id: parsedParams.data.subscriptionId,
+        },
         select: subscriptionSelect,
       });
       return { subscription };
