@@ -4,24 +4,50 @@ import {
   createRazorpayGateway,
   type RazorpayGateway,
 } from "../infrastructure/payments/razorpay.js";
+import { checkDatabaseConnection } from "../infrastructure/database/health.js";
+import { registerPlugins } from "./register-plugins.js";
 import { registerModules } from "./register-modules.js";
+import { registerHealthRoutes } from "./health.routes.js";
 
 export type AppOptions = {
   platformAdminEmails?: ReadonlySet<string>;
   razorpayGateway?: RazorpayGateway;
+  databaseHealthCheck?: () => Promise<void>;
 };
 
 export const buildApp = (options: AppOptions = {}): FastifyInstance => {
   const app = Fastify({
     logger: {
+      level: env.LOG_LEVEL,
       redact: {
-        paths: ["req.url"],
+        paths: ["req.url", "req.headers.authorization", "req.headers.cookie"],
         censor: "[REDACTED]",
       },
     },
   });
 
-  app.get("/health", async () => ({ status: "ok" }));
+  app.setErrorHandler((error, request, reply) => {
+    request.log.error({ err: error }, "Request failed");
+    const errorStatus =
+      typeof error === "object" &&
+      error !== null &&
+      "statusCode" in error &&
+      typeof error.statusCode === "number"
+        ? error.statusCode
+        : undefined;
+    const statusCode =
+      typeof errorStatus === "number" &&
+      errorStatus >= 400 &&
+      errorStatus < 600
+        ? errorStatus
+        : 500;
+
+    return reply.code(statusCode).send({
+      error: statusCode >= 500 ? "internal_server_error" : "request_failed",
+    });
+  });
+
+  registerPlugins(app);
 
   const platformAdminEmails =
     options.platformAdminEmails ?? new Set(env.PLATFORM_ADMIN_EMAILS);
@@ -37,6 +63,13 @@ export const buildApp = (options: AppOptions = {}): FastifyInstance => {
         : {}),
     });
 
-  registerModules(app, { platformAdminEmails, razorpayGateway });
+  app.register(async (routesApp) => {
+    registerHealthRoutes(
+      routesApp,
+      options.databaseHealthCheck ?? checkDatabaseConnection,
+    );
+    registerModules(routesApp, { platformAdminEmails, razorpayGateway });
+  });
+
   return app;
 };

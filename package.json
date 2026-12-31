@@ -4,7 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "dev:api": "pnpm --filter @cipherocto/api dev",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "pnpm -r --if-present lint",
     "test": "pnpm -r --if-present test",
+    "build": "pnpm -r --if-present build",
     "db:validate": "prisma validate",
     "db:generate": "prisma generate",
     "mail:up": "docker compose up -d mailpit",
@@ -24,7 +28,11 @@
   "type": "module",
   "private": true,
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "dotenv": "^18.0.10",
-    "prisma": "7.10.1"
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "prisma": "7.10.1",
+    "typescript-eslint": "^8.79.0"
   }
 }
