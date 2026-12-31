@@ -23,7 +23,19 @@ const organizationMemberParamsSchema = z.object({
   userId: z.string().uuid(),
 });
 
+const organizationInvitationParamsSchema = z.object({
+  organizationId: z.string().uuid(),
+  invitationId: z.string().uuid(),
+});
+
 const listMembersQuerySchema = z
+  .object({
+    cursor: z.string().uuid().optional(),
+    pageSize: z.coerce.number().int().min(1).max(100).default(50),
+  })
+  .strict();
+
+const listInvitationsQuerySchema = z
   .object({
     cursor: z.string().uuid().optional(),
     pageSize: z.coerce.number().int().min(1).max(100).default(50),
@@ -73,6 +85,16 @@ const parseOrganizationId = (request: FastifyRequest) =>
 
 const parseOrganizationMemberParams = (request: FastifyRequest) =>
   organizationMemberParamsSchema.safeParse(request.params);
+
+const parseOrganizationInvitationParams = (request: FastifyRequest) =>
+  organizationInvitationParamsSchema.safeParse(request.params);
+
+const canManageInvitationRole = (
+  actorRole: "OWNER" | "ADMIN" | "MEMBER",
+  invitationRole: "OWNER" | "ADMIN" | "MEMBER",
+): boolean =>
+  actorRole === "OWNER" ||
+  (actorRole === "ADMIN" && invitationRole === "MEMBER");
 
 export const registerOrganizationRoutes = (app: FastifyInstance): void => {
   app.post("/api/v1/organizations", async (request, reply) => {
@@ -595,6 +617,272 @@ export const registerOrganizationRoutes = (app: FastifyInstance): void => {
           expiresAt: invitation.expiresAt,
         },
       });
+    },
+  );
+
+  app.get(
+    "/api/v1/organizations/:organizationId/invitations",
+    async (request, reply) => {
+      const session = await getAuthenticatedUser(request);
+      if (!session) {
+        return reply.code(401).send({ error: "unauthorized" });
+      }
+
+      const parsedParams = parseOrganizationId(request);
+      if (!parsedParams.success) {
+        return reply.code(400).send({
+          error: "invalid_request",
+          issues: parsedParams.error.issues,
+        });
+      }
+
+      const parsedQuery = listInvitationsQuerySchema.safeParse(request.query);
+      if (!parsedQuery.success) {
+        return reply.code(400).send({
+          error: "invalid_request",
+          issues: parsedQuery.error.issues,
+        });
+      }
+
+      const organizationId = parsedParams.data.organizationId;
+      const membership = await prisma.organizationMembership.findUnique({
+        where: {
+          organizationId_userId: {
+            organizationId,
+            userId: session.user.id,
+          },
+        },
+        select: { role: true },
+      });
+      if (!membership) {
+        return reply.code(404).send({ error: "organization_not_found" });
+      }
+      if (membership.role === "MEMBER") {
+        return reply.code(403).send({ error: "forbidden" });
+      }
+
+      const { cursor, pageSize } = parsedQuery.data;
+      const invitations = await prisma.organizationInvitation.findMany({
+        where: {
+          organizationId,
+          acceptedAt: null,
+          revokedAt: null,
+          ...(membership.role === "ADMIN" ? { role: "MEMBER" as const } : {}),
+          ...(cursor ? { id: { gt: cursor } } : {}),
+        },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          createdAt: true,
+          expiresAt: true,
+        },
+        orderBy: { id: "asc" },
+        take: pageSize + 1,
+      });
+      const hasMore = invitations.length > pageSize;
+      const pageInvitations = invitations.slice(0, pageSize);
+      const now = new Date();
+
+      return {
+        invitations: pageInvitations.map((invitation) => ({
+          ...invitation,
+          status: invitation.expiresAt <= now ? "EXPIRED" : "PENDING",
+        })),
+        pagination: {
+          pageSize,
+          nextCursor: hasMore
+            ? pageInvitations[pageInvitations.length - 1]?.id
+            : null,
+        },
+      };
+    },
+  );
+
+  app.post(
+    "/api/v1/organizations/:organizationId/invitations/:invitationId/resend",
+    async (request, reply) => {
+      const session = await getAuthenticatedUser(request);
+      if (!session) {
+        return reply.code(401).send({ error: "unauthorized" });
+      }
+
+      const parsedParams = parseOrganizationInvitationParams(request);
+      if (!parsedParams.success) {
+        return reply.code(400).send({
+          error: "invalid_request",
+          issues: parsedParams.error.issues,
+        });
+      }
+
+      const { organizationId, invitationId } = parsedParams.data;
+      const membership = await prisma.organizationMembership.findUnique({
+        where: {
+          organizationId_userId: {
+            organizationId,
+            userId: session.user.id,
+          },
+        },
+        select: { role: true },
+      });
+      if (!membership) {
+        return reply.code(404).send({ error: "organization_not_found" });
+      }
+      if (membership.role === "MEMBER") {
+        return reply.code(403).send({ error: "forbidden" });
+      }
+
+      const invitation = await prisma.organizationInvitation.findFirst({
+        where: {
+          id: invitationId,
+          organizationId,
+          acceptedAt: null,
+          revokedAt: null,
+        },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          organization: { select: { name: true } },
+        },
+      });
+      if (!invitation) {
+        return reply.code(404).send({ error: "invitation_not_found" });
+      }
+      if (!canManageInvitationRole(membership.role, invitation.role)) {
+        return reply.code(403).send({ error: "forbidden" });
+      }
+
+      const existingUser = await prisma.user.findUnique({
+        where: { email: invitation.email },
+        select: { id: true },
+      });
+      if (existingUser) {
+        const existingMembership =
+          await prisma.organizationMembership.findUnique({
+            where: {
+              organizationId_userId: {
+                organizationId,
+                userId: existingUser.id,
+              },
+            },
+            select: { id: true },
+          });
+        if (existingMembership) {
+          return reply.code(409).send({ error: "already_a_member" });
+        }
+      }
+
+      const token = randomBytes(32).toString("base64url");
+      const expiresAt = new Date(Date.now() + invitationLifetimeMs);
+      const updated = await prisma.organizationInvitation.updateMany({
+        where: {
+          id: invitationId,
+          organizationId,
+          acceptedAt: null,
+          revokedAt: null,
+        },
+        data: {
+          tokenHash: hashInvitationToken(token),
+          expiresAt,
+          invitedByUserId: session.user.id,
+        },
+      });
+      if (updated.count !== 1) {
+        return reply.code(404).send({ error: "invitation_not_found" });
+      }
+
+      try {
+        await sendOrganizationInvitationEmail(
+          invitation.email,
+          invitation.organization.name,
+          invitation.role,
+          token,
+        );
+      } catch (error) {
+        request.log.error(
+          { err: error, invitationId },
+          "Organization invitation email delivery failed",
+        );
+        return reply
+          .code(502)
+          .send({ error: "invitation_email_delivery_failed" });
+      }
+
+      return {
+        invitation: {
+          id: invitation.id,
+          email: invitation.email,
+          role: invitation.role,
+          expiresAt,
+        },
+      };
+    },
+  );
+
+  app.delete(
+    "/api/v1/organizations/:organizationId/invitations/:invitationId",
+    async (request, reply) => {
+      const session = await getAuthenticatedUser(request);
+      if (!session) {
+        return reply.code(401).send({ error: "unauthorized" });
+      }
+
+      const parsedParams = parseOrganizationInvitationParams(request);
+      if (!parsedParams.success) {
+        return reply.code(400).send({
+          error: "invalid_request",
+          issues: parsedParams.error.issues,
+        });
+      }
+
+      const { organizationId, invitationId } = parsedParams.data;
+      const membership = await prisma.organizationMembership.findUnique({
+        where: {
+          organizationId_userId: {
+            organizationId,
+            userId: session.user.id,
+          },
+        },
+        select: { role: true },
+      });
+      if (!membership) {
+        return reply.code(404).send({ error: "organization_not_found" });
+      }
+      if (membership.role === "MEMBER") {
+        return reply.code(403).send({ error: "forbidden" });
+      }
+
+      const invitation = await prisma.organizationInvitation.findFirst({
+        where: {
+          id: invitationId,
+          organizationId,
+          acceptedAt: null,
+          revokedAt: null,
+        },
+        select: { role: true },
+      });
+      if (!invitation) {
+        return reply.code(404).send({ error: "invitation_not_found" });
+      }
+      if (!canManageInvitationRole(membership.role, invitation.role)) {
+        return reply.code(403).send({ error: "forbidden" });
+      }
+
+      const revoked = await prisma.organizationInvitation.updateMany({
+        where: {
+          id: invitationId,
+          organizationId,
+          acceptedAt: null,
+          revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+      });
+      if (revoked.count !== 1) {
+        return reply.code(404).send({ error: "invitation_not_found" });
+      }
+
+      return reply.code(204).send();
     },
   );
 

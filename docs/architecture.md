@@ -2,9 +2,9 @@
 
 ## Status
 
-This document describes the intended architecture. The current repository has a pnpm workspace, a Fastify API with health, Better Auth email/password, and organization routes, and Prisma configured for a project-isolated database in the existing DevLab PostgreSQL service. Local email verification, password reset, and organization invitations use SMTP/Mailpit; production SMTP credentials are not configured. Organization creation, member-scoped organization reads, paginated member listing, role management, member removal, and invitation creation/acceptance are implemented. Frontend applications are not implemented yet.
+This document describes the intended architecture. The current repository has a pnpm workspace, a Fastify API with health, Better Auth email/password, and organization routes, and Prisma configured for a project-isolated database in the existing DevLab PostgreSQL service. Local email verification, password reset, and organization invitations use SMTP/Mailpit; production SMTP credentials are not configured. Organization creation, member-scoped reads and management, and invitation creation, acceptance, listing, revocation, and resend are implemented. Frontend applications are not implemented yet.
 
-Organization invitations are sent to normalized email addresses and expire after seven days. Owners may invite admins or members; admins may invite members; members cannot invite. Acceptance requires a signed-in, email-verified account matching the invited address. Only owners may change member roles; admins may remove members, while owners may remove any non-owner. Non-owner members may leave; owners cannot leave or be removed until an ownership-transfer workflow exists.
+Organization invitations are sent to normalized email addresses and expire after seven days. Owners may invite, view, resend, and revoke all invitations; admins may manage member invitations only; members cannot manage invitations. Resending rotates the token and resets its expiry. Acceptance requires a signed-in, email-verified account matching the invited address. Only owners may change member roles; admins may remove members, while owners may remove any non-owner. Non-owner members may leave; owners cannot leave or be removed until an ownership-transfer workflow exists.
 
 ## Product boundary
 
@@ -76,4 +76,4 @@ OctoPDF and Octo Offline Maps must retain basic offline functionality without Co
 
 Each module should have unit tests and, where applicable, API integration, validation, authorization, and database integration tests. Tests must cover tenant isolation and permission boundaries. A successful build alone does not mean a feature is complete.
 
-Current API tests cover health, local email/password flows, organization creation and tenant isolation, paginated member listing, role and removal authorization, owner protections, and invitation permissions, verified-email acceptance, and token replay protection. Production identity flows remain unimplemented.
+Current API tests cover health, local email/password flows, organization creation and tenant isolation, paginated member listing, role and removal authorization, owner protections, and invitation permissions, listing, token rotation, revocation, verified-email acceptance, and token replay protection. Production identity flows remain unimplemented.

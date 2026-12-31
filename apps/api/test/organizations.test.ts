@@ -21,7 +21,10 @@ type MailpitMessageDetail = {
   HTML?: string;
 };
 
-const waitForInvitationToken = async (email: string): Promise<string> => {
+const waitForInvitationToken = async (
+  email: string,
+  excludedToken?: string,
+): Promise<string> => {
   const deadline = Date.now() + 10_000;
 
   while (Date.now() < deadline) {
@@ -48,7 +51,7 @@ const waitForInvitationToken = async (email: string): Promise<string> => {
       const token = text.match(
         /invitation token to accept:\s*([A-Za-z0-9_-]{43})/i,
       )?.[1];
-      if (token) {
+      if (token && token !== excludedToken) {
         return token;
       }
     }
@@ -524,6 +527,269 @@ describe("organization API", () => {
       payload: { token },
     });
     expect(replayResponse.statusCode).toBe(404);
+  }, 15_000);
+
+  it("lists invitations with cursor pagination and organization role scoping", async () => {
+    const { cookie: ownerCookie } = await signInUser();
+    const createOrganizationResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/organizations",
+      headers: { cookie: ownerCookie },
+      payload: { name: "Invitation List Organization" },
+    });
+    expect(createOrganizationResponse.statusCode).toBe(201);
+    const organizationId = createOrganizationResponse.json().organization.id as string;
+    organizationIds.push(organizationId);
+
+    const admin = await signInUser();
+    const member = await signInUser();
+    const roleUsers = await prisma.user.findMany({
+      where: { email: { in: [admin.email, member.email] } },
+      select: { id: true, email: true },
+    });
+    const adminUser = roleUsers.find(({ email }) => email === admin.email);
+    const memberUser = roleUsers.find(({ email }) => email === member.email);
+    if (!adminUser || !memberUser) {
+      throw new Error("Test users were not created");
+    }
+    await prisma.organizationMembership.createMany({
+      data: [
+        { organizationId, userId: adminUser.id, role: "ADMIN" },
+        { organizationId, userId: memberUser.id, role: "MEMBER" },
+      ],
+    });
+
+    const inviteeEmails = [
+      `list-member-a-${randomUUID()}@example.test`,
+      `list-member-b-${randomUUID()}@example.test`,
+      `list-admin-${randomUUID()}@example.test`,
+    ];
+    for (const email of inviteeEmails.slice(0, 2)) {
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/v1/organizations/${organizationId}/invitations`,
+        headers: { cookie: ownerCookie },
+        payload: { email },
+      });
+      expect(response.statusCode).toBe(201);
+    }
+    const adminInvitationResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/organizations/${organizationId}/invitations`,
+      headers: { cookie: ownerCookie },
+      payload: { email: inviteeEmails[2], role: "ADMIN" },
+    });
+    expect(adminInvitationResponse.statusCode).toBe(201);
+
+    const firstPage = await app.inject({
+      method: "GET",
+      url: `/api/v1/organizations/${organizationId}/invitations?pageSize=1`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(firstPage.statusCode).toBe(200);
+    expect(firstPage.json().invitations).toHaveLength(1);
+    const cursor = firstPage.json().pagination.nextCursor as string;
+    expect(cursor).toBeTruthy();
+
+    const secondPage = await app.inject({
+      method: "GET",
+      url: `/api/v1/organizations/${organizationId}/invitations?pageSize=1&cursor=${cursor}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(secondPage.statusCode).toBe(200);
+    expect(secondPage.json().invitations).toHaveLength(1);
+    expect(firstPage.json().invitations[0].id).not.toBe(
+      secondPage.json().invitations[0].id,
+    );
+
+    const adminListResponse = await app.inject({
+      method: "GET",
+      url: `/api/v1/organizations/${organizationId}/invitations`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(adminListResponse.statusCode).toBe(200);
+    expect(adminListResponse.json().invitations).toHaveLength(2);
+    expect(
+      adminListResponse.json().invitations.every(
+        (invitation: { role: string }) => invitation.role === "MEMBER",
+      ),
+    ).toBe(true);
+
+    const memberListResponse = await app.inject({
+      method: "GET",
+      url: `/api/v1/organizations/${organizationId}/invitations`,
+      headers: { cookie: member.cookie },
+    });
+    expect(memberListResponse.statusCode).toBe(403);
+
+    const { cookie: outsiderCookie } = await signInUser();
+    const outsiderListResponse = await app.inject({
+      method: "GET",
+      url: `/api/v1/organizations/${organizationId}/invitations`,
+      headers: { cookie: outsiderCookie },
+    });
+    expect(outsiderListResponse.statusCode).toBe(404);
+  });
+
+  it("resends invitations by rotating the token and resetting its expiry", async () => {
+    const { cookie: ownerCookie } = await signInUser();
+    const createOrganizationResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/organizations",
+      headers: { cookie: ownerCookie },
+      payload: { name: "Invitation Resend Organization" },
+    });
+    expect(createOrganizationResponse.statusCode).toBe(201);
+    const organizationId = createOrganizationResponse.json().organization.id as string;
+    organizationIds.push(organizationId);
+
+    const admin = await signInUser();
+    const adminUser = await prisma.user.findUniqueOrThrow({
+      where: { email: admin.email },
+      select: { id: true },
+    });
+    await prisma.organizationMembership.create({
+      data: { organizationId, userId: adminUser.id, role: "ADMIN" },
+    });
+
+    const inviteeEmail = `resend-${randomUUID()}@example.test`;
+    const inviteResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/organizations/${organizationId}/invitations`,
+      headers: { cookie: ownerCookie },
+      payload: { email: inviteeEmail },
+    });
+    expect(inviteResponse.statusCode).toBe(201);
+    const invitationId = inviteResponse.json().invitation.id as string;
+    const oldToken = await waitForInvitationToken(inviteeEmail);
+    const previousExpiry = (
+      await prisma.organizationInvitation.findUniqueOrThrow({
+        where: { id: invitationId },
+        select: { expiresAt: true },
+      })
+    ).expiresAt;
+
+    const resendResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/organizations/${organizationId}/invitations/${invitationId}/resend`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(resendResponse.statusCode).toBe(200);
+    const newToken = await waitForInvitationToken(inviteeEmail, oldToken);
+    expect(newToken).not.toBe(oldToken);
+
+    const updatedInvitation =
+      await prisma.organizationInvitation.findUniqueOrThrow({
+        where: { id: invitationId },
+        select: { tokenHash: true, expiresAt: true },
+      });
+    expect(updatedInvitation.tokenHash).toBe(
+      createHash("sha256").update(newToken).digest("hex"),
+    );
+    expect(updatedInvitation.expiresAt.getTime()).toBeGreaterThan(
+      previousExpiry.getTime(),
+    );
+
+    const { cookie: inviteeCookie } = await signInUser(inviteeEmail);
+    const oldTokenResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/organization-invitations/accept",
+      headers: { cookie: inviteeCookie },
+      payload: { token: oldToken },
+    });
+    expect(oldTokenResponse.statusCode).toBe(404);
+
+    const newTokenResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/organization-invitations/accept",
+      headers: { cookie: inviteeCookie },
+      payload: { token: newToken },
+    });
+    expect(newTokenResponse.statusCode).toBe(200);
+  }, 15_000);
+
+  it("revokes invitations according to role permissions and invalidates their tokens", async () => {
+    const { cookie: ownerCookie } = await signInUser();
+    const createOrganizationResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/organizations",
+      headers: { cookie: ownerCookie },
+      payload: { name: "Invitation Revocation Organization" },
+    });
+    expect(createOrganizationResponse.statusCode).toBe(201);
+    const organizationId = createOrganizationResponse.json().organization.id as string;
+    organizationIds.push(organizationId);
+
+    const admin = await signInUser();
+    const adminUser = await prisma.user.findUniqueOrThrow({
+      where: { email: admin.email },
+      select: { id: true },
+    });
+    await prisma.organizationMembership.create({
+      data: { organizationId, userId: adminUser.id, role: "ADMIN" },
+    });
+
+    const memberInviteEmail = `revoke-member-${randomUUID()}@example.test`;
+    const memberInviteResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/organizations/${organizationId}/invitations`,
+      headers: { cookie: ownerCookie },
+      payload: { email: memberInviteEmail },
+    });
+    expect(memberInviteResponse.statusCode).toBe(201);
+    const memberInvitationId = memberInviteResponse.json().invitation.id as string;
+    const memberToken = await waitForInvitationToken(memberInviteEmail);
+
+    const adminInviteEmail = `revoke-admin-${randomUUID()}@example.test`;
+    const adminInviteResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/organizations/${organizationId}/invitations`,
+      headers: { cookie: ownerCookie },
+      payload: { email: adminInviteEmail, role: "ADMIN" },
+    });
+    expect(adminInviteResponse.statusCode).toBe(201);
+    const adminInvitationId = adminInviteResponse.json().invitation.id as string;
+    const adminToken = await waitForInvitationToken(adminInviteEmail);
+
+    const adminCannotRevokeAdminInvite = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/organizations/${organizationId}/invitations/${adminInvitationId}`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(adminCannotRevokeAdminInvite.statusCode).toBe(403);
+
+    const adminRevokeMemberInvite = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/organizations/${organizationId}/invitations/${memberInvitationId}`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(adminRevokeMemberInvite.statusCode).toBe(204);
+
+    const ownerRevokeAdminInvite = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/organizations/${organizationId}/invitations/${adminInvitationId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(ownerRevokeAdminInvite.statusCode).toBe(204);
+
+    const { cookie: memberInviteeCookie } =
+      await signInUser(memberInviteEmail);
+    const revokedMemberTokenResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/organization-invitations/accept",
+      headers: { cookie: memberInviteeCookie },
+      payload: { token: memberToken },
+    });
+    expect(revokedMemberTokenResponse.statusCode).toBe(404);
+
+    const { cookie: adminInviteeCookie } = await signInUser(adminInviteEmail);
+    const revokedAdminTokenResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/organization-invitations/accept",
+      headers: { cookie: adminInviteeCookie },
+      payload: { token: adminToken },
+    });
+    expect(revokedAdminTokenResponse.statusCode).toBe(404);
   }, 15_000);
 
   it("restricts invitation creation to owners and admins with scoped role grants", async () => {
