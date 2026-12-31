@@ -1,12 +1,12 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { prisma } from "./infrastructure/database/prisma.js";
-import { requirePlatformAdmin } from "./common/middleware/platform-admin.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
+import { requirePlatformAdmin } from "../../common/middleware/platform-admin.js";
 import {
   getBillingAccountAccess,
   getUserId,
-} from "./subscriptions.js";
+} from "../subscriptions/subscriptions.js";
 
 const SERVICE_SCOPES = [
   "entitlements:read",

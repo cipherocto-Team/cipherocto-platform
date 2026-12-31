@@ -1,9 +1,7 @@
-import { fromNodeHeaders } from "better-auth/node";
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { auth } from "./auth.js";
-import { prisma } from "./infrastructure/database/prisma.js";
-import { requirePlatformAdmin } from "./common/middleware/platform-admin.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
+import { requirePlatformAdmin } from "../../common/middleware/platform-admin.js";
 
 const productKeySchema = z
   .string()
@@ -20,10 +18,6 @@ const planParamsSchema = z.object({
   planId: z.string().uuid(),
 });
 
-const organizationParamsSchema = z.object({
-  organizationId: z.string().uuid(),
-});
-
 const planListQuerySchema = z
   .object({
     cursor: productKeySchema.optional(),
@@ -31,7 +25,6 @@ const planListQuerySchema = z
   })
   .strict();
 
-const emptyBodySchema = z.object({}).strict();
 const amountMinorSchema = z.number().int().min(0).max(2_147_483_647);
 
 const createPlanSchema = z
@@ -87,159 +80,16 @@ const adminPlanSelect = {
   updatedAt: true,
 } as const;
 
-const billingAccountSelect = {
-  id: true,
-  type: true,
-  createdAt: true,
-  updatedAt: true,
-} as const;
-
 const isUniqueConstraintError = (error: unknown): boolean =>
   typeof error === "object" &&
   error !== null &&
   "code" in error &&
   error.code === "P2002";
 
-const getUserId = async (request: FastifyRequest): Promise<string | null> => {
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(request.headers),
-  });
-  return session?.user.id ?? null;
-};
-
-export const registerBillingRoutes = (
+export const registerPlanRoutes = (
   app: FastifyInstance,
   platformAdminEmails: ReadonlySet<string>,
 ): void => {
-  app.get("/api/v1/users/me/billing-account", async (request, reply) => {
-    const userId = await getUserId(request);
-    if (!userId) {
-      return reply.code(401).send({ error: "unauthorized" });
-    }
-
-    const billingAccount = await prisma.billingAccount.findUnique({
-      where: { userId },
-      select: billingAccountSelect,
-    });
-    return { billingAccount };
-  });
-
-  app.put("/api/v1/users/me/billing-account", async (request, reply) => {
-    const userId = await getUserId(request);
-    if (!userId) {
-      return reply.code(401).send({ error: "unauthorized" });
-    }
-
-    const parsedBody = emptyBodySchema.safeParse(request.body ?? {});
-    if (!parsedBody.success) {
-      return reply.code(400).send({
-        error: "invalid_request",
-        issues: parsedBody.error.issues,
-      });
-    }
-
-    const billingAccount = await prisma.billingAccount.upsert({
-      where: { userId },
-      create: { type: "PERSONAL", userId },
-      update: {},
-      select: billingAccountSelect,
-    });
-    return { billingAccount };
-  });
-
-  app.get(
-    "/api/v1/organizations/:organizationId/billing-account",
-    async (request, reply) => {
-      const userId = await getUserId(request);
-      if (!userId) {
-        return reply.code(401).send({ error: "unauthorized" });
-      }
-
-      const parsedParams = organizationParamsSchema.safeParse(request.params);
-      if (!parsedParams.success) {
-        return reply.code(400).send({
-          error: "invalid_request",
-          issues: parsedParams.error.issues,
-        });
-      }
-
-      const membership = await prisma.organizationMembership.findUnique({
-        where: {
-          organizationId_userId: {
-            organizationId: parsedParams.data.organizationId,
-            userId,
-          },
-        },
-        select: { role: true },
-      });
-      if (!membership) {
-        return reply.code(404).send({ error: "organization_not_found" });
-      }
-      if (membership.role === "MEMBER") {
-        return reply.code(403).send({ error: "forbidden" });
-      }
-
-      const billingAccount = await prisma.billingAccount.findUnique({
-        where: { organizationId: parsedParams.data.organizationId },
-        select: billingAccountSelect,
-      });
-      return { billingAccount };
-    },
-  );
-
-  app.put(
-    "/api/v1/organizations/:organizationId/billing-account",
-    async (request, reply) => {
-      const userId = await getUserId(request);
-      if (!userId) {
-        return reply.code(401).send({ error: "unauthorized" });
-      }
-
-      const parsedParams = organizationParamsSchema.safeParse(request.params);
-      if (!parsedParams.success) {
-        return reply.code(400).send({
-          error: "invalid_request",
-          issues: parsedParams.error.issues,
-        });
-      }
-
-      const membership = await prisma.organizationMembership.findUnique({
-        where: {
-          organizationId_userId: {
-            organizationId: parsedParams.data.organizationId,
-            userId,
-          },
-        },
-        select: { role: true },
-      });
-      if (!membership) {
-        return reply.code(404).send({ error: "organization_not_found" });
-      }
-      if (membership.role !== "OWNER") {
-        return reply.code(403).send({ error: "forbidden" });
-      }
-
-      const parsedBody = emptyBodySchema.safeParse(request.body ?? {});
-      if (!parsedBody.success) {
-        return reply.code(400).send({
-          error: "invalid_request",
-          issues: parsedBody.error.issues,
-        });
-      }
-
-      const billingAccount = await prisma.billingAccount.upsert({
-        where: { organizationId: parsedParams.data.organizationId },
-        create: {
-          type: "ORGANIZATION",
-          organizationId: parsedParams.data.organizationId,
-        },
-        update: {},
-        select: billingAccountSelect,
-      });
-      return { billingAccount };
-    },
-  );
-
   app.get("/api/v1/products/:productKey/plans", async (request, reply) => {
     const parsedParams = z
       .object({ productKey: productKeySchema })

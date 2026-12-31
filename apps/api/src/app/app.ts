@@ -1,6 +1,9 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { env } from "../config/env.js";
-import { createRazorpayGateway, type RazorpayGateway } from "../razorpay.js";
+import {
+  createRazorpayGateway,
+  type RazorpayGateway,
+} from "../infrastructure/payments/razorpay.js";
 import { registerModules } from "./register-modules.js";
 
 export type AppOptions = {

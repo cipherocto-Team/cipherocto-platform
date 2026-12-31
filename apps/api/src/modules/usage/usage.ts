@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
-import { Prisma } from "./generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { z } from "zod";
-import { authorizeBillingAccountRequest } from "./service-auth.js";
-import { prisma } from "./infrastructure/database/prisma.js";
+import { authorizeBillingAccountRequest } from "../service-auth/service-auth.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 
 const billingAccountParamsSchema = z.object({
   billingAccountId: z.string().uuid(),

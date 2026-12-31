@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app/app.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/infrastructure/database/prisma.js";
-import { createRazorpayGateway } from "../src/razorpay.js";
+import { createRazorpayGateway } from "../src/infrastructure/payments/razorpay.js";
 
 const password = "Local-Subscription-Test-123!";
 

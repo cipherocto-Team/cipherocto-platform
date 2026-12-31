@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { authorizeBillingAccountRequest } from "./service-auth.js";
-import { prisma } from "./infrastructure/database/prisma.js";
-import { requirePlatformAdmin } from "./common/middleware/platform-admin.js";
+import { authorizeBillingAccountRequest } from "../service-auth/service-auth.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
+import { requirePlatformAdmin } from "../../common/middleware/platform-admin.js";
 
 const featureKeySchema = z
   .string()

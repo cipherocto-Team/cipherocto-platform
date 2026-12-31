@@ -1,17 +1,18 @@
 import { fromNodeHeaders } from "better-auth/node";
 import type { FastifyInstance } from "fastify";
 import { auth } from "../auth.js";
-import { registerBillingRoutes } from "../billing.js";
+import { registerBillingAccountRoutes } from "../modules/billing-accounts/billing-accounts.js";
+import { registerPlanRoutes } from "../modules/plans/plans.js";
 import { env } from "../config/env.js";
-import { registerEntitlementRoutes } from "../entitlements.js";
+import { registerEntitlementRoutes } from "../modules/entitlements/entitlements.js";
 import { registerOrganizationRoutes } from "../organizations.js";
-import { registerPaymentRoutes } from "../payments.js";
-import { registerProfileRoutes } from "../profiles.js";
-import { registerProductRoutes } from "../products.js";
-import type { RazorpayGateway } from "../razorpay.js";
-import { registerServiceAuthRoutes } from "../service-auth.js";
-import { registerSubscriptionRoutes } from "../subscriptions.js";
-import { registerUsageRoutes } from "../usage.js";
+import { registerPaymentRoutes } from "../modules/payments/payments.js";
+import { registerProductRoutes } from "../modules/products/products.js";
+import { registerProfileRoutes } from "../modules/users/profiles.js";
+import type { RazorpayGateway } from "../infrastructure/payments/razorpay.js";
+import { registerServiceAuthRoutes } from "../modules/service-auth/service-auth.js";
+import { registerSubscriptionRoutes } from "../modules/subscriptions/subscriptions.js";
+import { registerUsageRoutes } from "../modules/usage/usage.js";
 
 type RegisterModulesOptions = {
   platformAdminEmails: ReadonlySet<string>;
@@ -26,7 +27,8 @@ export const registerModules = (
 
   registerOrganizationRoutes(app);
   registerProfileRoutes(app);
-  registerBillingRoutes(app, platformAdminEmails);
+  registerBillingAccountRoutes(app);
+  registerPlanRoutes(app, platformAdminEmails);
   registerProductRoutes(app, platformAdminEmails);
   registerEntitlementRoutes(app, platformAdminEmails);
   registerServiceAuthRoutes(app, platformAdminEmails);

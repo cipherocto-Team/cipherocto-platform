@@ -1,17 +1,17 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import rawBody from "fastify-raw-body";
-import { Prisma } from "./generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { z } from "zod";
 import {
   getBillingAccountAccess,
   getUserId,
   replyForAccessError,
-} from "./subscriptions.js";
-import { prisma } from "./infrastructure/database/prisma.js";
+} from "../subscriptions/subscriptions.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 import {
   RazorpayApiError,
   type RazorpayGateway,
-} from "./razorpay.js";
+} from "../../infrastructure/payments/razorpay.js";
 
 const checkoutParamsSchema = z.object({
   billingAccountId: z.string().uuid(),
