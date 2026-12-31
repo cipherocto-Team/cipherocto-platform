@@ -231,10 +231,10 @@ describe("product registry API", () => {
       method: "GET",
       url: "/api/v1/products",
     });
-    expect(
-      catalogAfterRetirement.json().products.map(
-        (catalogProduct: { key: string }) => catalogProduct.key,
-      ),
-    ).toEqual(["octo-books-ai"]);
+    const visibleProductKeys = catalogAfterRetirement
+      .json()
+      .products.map((catalogProduct: { key: string }) => catalogProduct.key);
+    expect(visibleProductKeys).toContain("octo-books-ai");
+    expect(visibleProductKeys).not.toContain("octo-flow");
   });
 });

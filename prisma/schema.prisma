@@ -239,23 +239,23 @@ enum SubscriptionStatus {
 }
 
 model Subscription {
-  id                String             @id @default(uuid()) @db.Uuid
-  billingAccountId  String             @db.Uuid
-  planId            String             @db.Uuid
-  requestedByUserId String             @db.Uuid
-  idempotencyKey    String             @db.VarChar(128)
-  amountMinor       Int
-  currencyCode      String             @db.VarChar(3)
-  billingInterval   BillingInterval
-  status            SubscriptionStatus @default(PENDING)
-  currentPeriodStartsAt DateTime?      @db.Timestamptz(3)
-  currentPeriodEndsAt   DateTime?      @db.Timestamptz(3)
-  canceledAt        DateTime?          @db.Timestamptz(3)
-  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime           @updatedAt @db.Timestamptz(3)
-  billingAccount    BillingAccount     @relation(fields: [billingAccountId], references: [id], onDelete: Restrict)
-  plan              Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
-  requestedBy       User               @relation("SubscriptionRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  id                    String             @id @default(uuid()) @db.Uuid
+  billingAccountId      String             @db.Uuid
+  planId                String             @db.Uuid
+  requestedByUserId     String             @db.Uuid
+  idempotencyKey        String             @db.VarChar(128)
+  amountMinor           Int
+  currencyCode          String             @db.VarChar(3)
+  billingInterval       BillingInterval
+  status                SubscriptionStatus @default(PENDING)
+  currentPeriodStartsAt DateTime?          @db.Timestamptz(3)
+  currentPeriodEndsAt   DateTime?          @db.Timestamptz(3)
+  canceledAt            DateTime?          @db.Timestamptz(3)
+  createdAt             DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime           @updatedAt @db.Timestamptz(3)
+  billingAccount        BillingAccount     @relation(fields: [billingAccountId], references: [id], onDelete: Restrict)
+  plan                  Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  requestedBy           User               @relation("SubscriptionRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
 
   @@unique([billingAccountId, idempotencyKey])
   @@index([billingAccountId, id])
