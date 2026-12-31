@@ -26,6 +26,7 @@ const createSubscriptionSchema = z
   })
   .strict();
 
+const emptyBodySchema = z.object({}).strict();
 const idempotencyKeySchema = z
   .string()
   .min(16)
@@ -39,6 +40,8 @@ const subscriptionSelect = {
   amountMinor: true,
   currencyCode: true,
   billingInterval: true,
+  currentPeriodStartsAt: true,
+  currentPeriodEndsAt: true,
   canceledAt: true,
   createdAt: true,
   updatedAt: true,
@@ -313,6 +316,14 @@ export const registerSubscriptionRoutes = (app: FastifyInstance): void => {
         return reply.code(400).send({
           error: "invalid_request",
           issues: parsedParams.error.issues,
+        });
+      }
+
+      const parsedBody = emptyBodySchema.safeParse(request.body ?? {});
+      if (!parsedBody.success) {
+        return reply.code(400).send({
+          error: "invalid_request",
+          issues: parsedBody.error.issues,
         });
       }
 

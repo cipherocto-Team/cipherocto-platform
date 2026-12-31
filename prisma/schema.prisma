@@ -248,6 +248,8 @@ model Subscription {
   currencyCode      String             @db.VarChar(3)
   billingInterval   BillingInterval
   status            SubscriptionStatus @default(PENDING)
+  currentPeriodStartsAt DateTime?      @db.Timestamptz(3)
+  currentPeriodEndsAt   DateTime?      @db.Timestamptz(3)
   canceledAt        DateTime?          @db.Timestamptz(3)
   createdAt         DateTime           @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime           @updatedAt @db.Timestamptz(3)
