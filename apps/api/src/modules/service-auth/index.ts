@@ -1,4 +1,5 @@
 export {
   authorizeBillingAccountRequest,
-  registerServiceAuthRoutes,
-} from "./routes/service-auth.routes.js";
+  authorizeServiceToken,
+} from "./services/service-auth.service.js";
+export { registerServiceAuthRoutes } from "./routes/service-auth.routes.js";
