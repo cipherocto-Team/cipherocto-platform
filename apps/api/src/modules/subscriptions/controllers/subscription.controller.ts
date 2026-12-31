@@ -1,3 +1,4 @@
+import type { RazorpayGateway } from "../../../infrastructure/payments/razorpay.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { getUserId } from "../../../common/auth/session.js";
 import {
@@ -16,7 +17,7 @@ import {
 import { invalidRequest } from "../../../common/http/invalid-request.js";
 import { replyForAccessError } from "../../billing-accounts/index.js";
 
-export const createSubscriptionControllers = () => ({
+export const createSubscriptionControllers = (gateway: RazorpayGateway) => ({
   listSubscriptions: async (request: FastifyRequest, reply: FastifyReply) => {
     const userId = await getUserId(request);
     if (!userId) {
@@ -113,9 +114,14 @@ export const createSubscriptionControllers = () => ({
       userId,
       parsedParams.data.billingAccountId,
       parsedParams.data.subscriptionId,
+      gateway,
     );
     if (result.kind === "access_denied") {
       return replyForAccessError(reply, result.access);
+    }
+    if (result.kind === "provider_error") {
+      request.log.error({ err: result.error }, "Stopping autopay failed");
+      return reply.code(502).send({ error: "payment_provider_error" });
     }
     if (result.kind === "subscription_not_found") {
       return reply.code(404).send({ error: "subscription_not_found" });

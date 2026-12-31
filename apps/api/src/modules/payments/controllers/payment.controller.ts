@@ -7,6 +7,9 @@ import {
 import type { RazorpayGateway } from "../../../infrastructure/payments/razorpay.js";
 import {
   capturedWebhookSchema,
+  chargedWebhookSchema,
+  recurringEventTypes,
+  recurringWebhookSchema,
   billingAccountParamsSchema,
   checkoutParamsSchema,
   paymentListQuerySchema,
@@ -18,7 +21,15 @@ import {
   listBillingAccountPayments,
   processCapturedWebhook,
 } from "../services/payment.service.js";
-import type { CapturedPayment } from "../types/payment.types.js";
+import type {
+  CapturedPayment,
+  RecurringEvent,
+} from "../types/payment.types.js";
+import {
+  disableAutopay,
+  enableAutopay,
+} from "../services/autopay.service.js";
+import { processRecurringWebhook } from "../services/recurring-webhook.service.js";
 import { invalidRequest } from "../../../common/http/invalid-request.js";
 
 const getSingleHeader = (
@@ -78,6 +89,7 @@ export const createPaymentControllers = (gateway: RazorpayGateway) => {
     if (
       result.kind === "not_renewable" ||
       result.kind === "plan_not_available" ||
+      result.kind === "autopay_enabled" ||
       result.kind === "already_renewed"
     ) {
       const error =
@@ -100,7 +112,67 @@ export const createPaymentControllers = (gateway: RazorpayGateway) => {
     });
   };
 
+  const autopayHandler = (
+    operation: typeof enableAutopay | typeof disableAutopay,
+  ) => async (request: FastifyRequest, reply: FastifyReply) => {
+    const userId = await getUserId(request);
+    if (!userId) {
+      return reply.code(401).send({ error: "unauthorized" });
+    }
+    const parsedParams = checkoutParamsSchema.safeParse(request.params);
+    if (!parsedParams.success) {
+      return invalidRequest(reply, parsedParams.error.issues);
+    }
+    const parsedBody = emptyBodySchema.safeParse(request.body ?? {});
+    if (!parsedBody.success) {
+      return invalidRequest(reply, parsedBody.error.issues);
+    }
+    const access = await getBillingAccountAccess(
+      userId,
+      parsedParams.data.billingAccountId,
+      "manage",
+    );
+    if (!("billingAccountId" in access)) {
+      return replyForAccessError(reply, access);
+    }
+    if (!gateway.keyId) {
+      return reply.code(503).send({ error: "payment_provider_unavailable" });
+    }
+
+    const result = await operation(
+      request,
+      userId,
+      access,
+      parsedParams.data.subscriptionId,
+      gateway,
+    );
+    switch (result.kind) {
+      case "provider_error":
+        return reply.code(502).send({ error: "payment_provider_error" });
+      case "not_found":
+        return reply.code(404).send({ error: "subscription_not_found" });
+      case "not_enabled":
+        return reply.code(404).send({ error: "autopay_not_enabled" });
+      case "not_renewable":
+        return reply.code(409).send({ error: "subscription_not_renewable" });
+      case "plan_not_available":
+        return reply.code(409).send({ error: "plan_not_available" });
+      case "disabled":
+        return reply.code(204).send();
+      default:
+        return reply.code(result.kind === "created" ? 201 : 200).send({
+          autopay: {
+            keyId: gateway.keyId,
+            providerSubscriptionId: result.mandate.providerSubscriptionId,
+            status: result.mandate.status,
+          },
+        });
+    }
+  };
+
   return {
+    enableAutopay: autopayHandler(enableAutopay),
+    disableAutopay: autopayHandler(disableAutopay),
     checkout: orderHandler("initial"),
     renew: orderHandler("renewal"),
 
@@ -151,6 +223,51 @@ export const createPaymentControllers = (gateway: RazorpayGateway) => {
       if (!envelope.success) {
         return reply.code(400).send({ error: "invalid_webhook" });
       }
+      const eventType = envelope.data.event;
+      if (Object.hasOwn(recurringEventTypes, eventType)) {
+        const type =
+          recurringEventTypes[eventType as keyof typeof recurringEventTypes];
+        let recurringEvent: RecurringEvent;
+        if (type === "charged") {
+          const charged = chargedWebhookSchema.safeParse(request.body);
+          if (!charged.success) {
+            return reply.code(400).send({ error: "invalid_webhook" });
+          }
+          recurringEvent = {
+            type,
+            providerSubscriptionId:
+              charged.data.payload.subscription.entity.id,
+            payment: charged.data.payload.payment.entity,
+          };
+        } else {
+          const parsed = recurringWebhookSchema.safeParse(request.body);
+          if (!parsed.success) {
+            return reply.code(400).send({ error: "invalid_webhook" });
+          }
+          recurringEvent = {
+            type,
+            providerSubscriptionId: parsed.data.payload.subscription.entity.id,
+          };
+        }
+        const outcome = await processRecurringWebhook(
+          providerEventId,
+          eventType,
+          recurringEvent,
+        );
+        if (outcome === "unmatched" || outcome === "mismatch") {
+          request.log.warn(
+            { providerEventId, eventType, result: outcome },
+            "Razorpay autopay webhook was recorded without any change",
+          );
+        } else if (outcome === "not_activatable") {
+          request.log.error(
+            { providerEventId },
+            "Autopay charged a canceled subscription",
+          );
+        }
+        return { received: true, duplicate: outcome === "duplicate" };
+      }
+
       const payment =
         envelope.data.event === "payment.captured"
           ? capturedWebhookSchema.safeParse(request.body)

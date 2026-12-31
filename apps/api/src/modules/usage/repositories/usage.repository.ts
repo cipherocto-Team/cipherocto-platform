@@ -1,3 +1,4 @@
+import { activeGrantFilter } from "../../subscriptions/index.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 
 export const usageRecordSelect = {
@@ -69,14 +70,7 @@ export const findMeterGrants = (
   transaction.entitlement.findMany({
     where: {
       featureId,
-      startsAt: { lte: now },
-      expiresAt: { gt: now },
-      subscription: {
-        billingAccountId,
-        status: "ACTIVE",
-        currentPeriodStartsAt: { lte: now },
-        currentPeriodEndsAt: { gt: now },
-      },
+      ...activeGrantFilter(billingAccountId, now),
     },
     select: { limitValue: true, startsAt: true, expiresAt: true },
   });

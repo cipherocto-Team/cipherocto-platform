@@ -253,6 +253,8 @@ model Subscription {
   status                SubscriptionStatus  @default(PENDING)
   currentPeriodStartsAt DateTime?           @db.Timestamptz(3)
   currentPeriodEndsAt   DateTime?           @db.Timestamptz(3)
+  // Set while autopay is on: access continues until then if a charge is late.
+  graceEndsAt           DateTime?           @db.Timestamptz(3)
   canceledAt            DateTime?           @db.Timestamptz(3)
   createdAt             DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime            @updatedAt @db.Timestamptz(3)
@@ -260,6 +262,7 @@ model Subscription {
   plan                  Plan                @relation(fields: [planId], references: [id], onDelete: Restrict)
   requestedBy           User                @relation("SubscriptionRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
   paymentTransactions   PaymentTransaction[]
+  autopayMandates       AutopayMandate[]
   entitlements          Entitlement[]
 
   @@unique([billingAccountId, idempotencyKey])
@@ -460,4 +463,32 @@ model AuditLog {
   @@index([organizationId, id])
   @@index([action, id])
   @@map("audit_logs")
+}
+
+enum AutopayStatus {
+  CREATED
+  ACTIVE
+  STOPPED
+
+  @@map("autopay_status")
+}
+
+model AutopayMandate {
+  id                     String          @id @default(uuid()) @db.Uuid
+  subscriptionId         String          @db.Uuid
+  providerSubscriptionId String          @unique @db.VarChar(64)
+  providerPlanId         String          @db.VarChar(64)
+  amountMinor            Int
+  currencyCode           String          @db.VarChar(3)
+  billingInterval        BillingInterval
+  status                 AutopayStatus   @default(CREATED)
+  // When the first charge is due, if it was deferred to the end of a paid period.
+  startsAt               DateTime?       @db.Timestamptz(3)
+  createdAt              DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime        @updatedAt @db.Timestamptz(3)
+  subscription           Subscription    @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId, status])
+  @@index([amountMinor, currencyCode, billingInterval])
+  @@map("autopay_mandates")
 }

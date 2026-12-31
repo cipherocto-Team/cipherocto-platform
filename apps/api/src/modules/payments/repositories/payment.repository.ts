@@ -125,8 +125,11 @@ export const findSubscriptionForWebhook = (
       status: true,
       billingInterval: true,
       planId: true,
+      amountMinor: true,
+      currencyCode: true,
       currentPeriodStartsAt: true,
       currentPeriodEndsAt: true,
+      graceEndsAt: true,
       billingAccount: { select: { organizationId: true } },
     },
   });
@@ -185,10 +188,16 @@ export const activateSubscription = (
   subscriptionId: string,
   currentPeriodStartsAt: Date,
   currentPeriodEndsAt: Date,
+  graceEndsAt: Date | null,
 ) =>
   transaction.subscription.update({
     where: { id: subscriptionId },
-    data: { status: "ACTIVE", currentPeriodStartsAt, currentPeriodEndsAt },
+    data: {
+      status: "ACTIVE",
+      currentPeriodStartsAt,
+      currentPeriodEndsAt,
+      graceEndsAt,
+    },
   });
 
 export const findBillingAccountPayments = (
@@ -214,4 +223,34 @@ export const findBillingAccountPayments = (
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     take,
+  });
+
+export const findPaymentByProviderPayment = (
+  transaction: Prisma.TransactionClient,
+  providerPaymentId: string,
+) =>
+  transaction.paymentTransaction.findUnique({
+    where: { providerPaymentId },
+    select: { id: true },
+  });
+
+// An autopay charge has no order of ours, so it is recorded already captured.
+export const createCapturedPayment = (
+  transaction: Prisma.TransactionClient,
+  subscriptionId: string,
+  payment: { id: string; order_id: string; amount: number; currency: string },
+  capturedAt: Date,
+) =>
+  transaction.paymentTransaction.create({
+    data: {
+      subscriptionId,
+      provider: "RAZORPAY",
+      receipt: `auto_${payment.id}`.slice(0, 40),
+      providerOrderId: payment.order_id,
+      providerPaymentId: payment.id,
+      amountMinor: payment.amount,
+      currencyCode: payment.currency,
+      status: "CAPTURED",
+      capturedAt,
+    },
   });

@@ -35,7 +35,7 @@ export const registerModules = (
   registerProductRoutes(app, platformAdminEmails);
   registerEntitlementRoutes(app, platformAdminEmails);
   registerServiceAuthRoutes(app, platformAdminEmails);
-  registerSubscriptionRoutes(app);
+  registerSubscriptionRoutes(app, razorpayGateway);
   registerUsageRoutes(app);
   registerAuditLogRoutes(app, platformAdminEmails);
   app.register(async (paymentsApp) => {

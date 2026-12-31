@@ -1,3 +1,8 @@
+import {
+  RazorpayApiError,
+  type RazorpayGateway,
+} from "../../../infrastructure/payments/razorpay.js";
+import { stopAutopay } from "../../payments/index.js";
 import { prisma } from "../../../infrastructure/database/prisma.js";
 import {
   createSubscription as persistSubscription,
@@ -127,6 +132,7 @@ export const cancelBillingAccountSubscription = async (
   userId: string,
   billingAccountId: string,
   subscriptionId: string,
+  gateway: RazorpayGateway,
 ) => {
   const access = await getBillingAccountAccess(
     userId,
@@ -137,7 +143,7 @@ export const cancelBillingAccountSubscription = async (
     return { kind: "access_denied" as const, access };
   }
 
-  const outcome = await prisma.$transaction(async (transaction) => {
+  const cancel = prisma.$transaction(async (transaction) => {
     await lockSubscriptionForCancellation(
       transaction,
       subscriptionId,
@@ -162,6 +168,8 @@ export const cancelBillingAccountSubscription = async (
     ) {
       return "payment_in_progress" as const;
     }
+    // Fails the whole cancellation if future charges cannot be stopped.
+    await stopAutopay(transaction, current.id, gateway);
     await markSubscriptionCanceled(transaction, current.id, new Date());
     await recordAuditLog(transaction, {
       actorUserId: userId,
@@ -172,7 +180,17 @@ export const cancelBillingAccountSubscription = async (
       metadata: { from: current.status },
     });
     return "canceled" as const;
-  });
+  }, { maxWait: 5_000, timeout: 30_000 });
+
+  let outcome: Awaited<typeof cancel>;
+  try {
+    outcome = await cancel;
+  } catch (error: unknown) {
+    if (error instanceof RazorpayApiError) {
+      return { kind: "provider_error" as const, error };
+    }
+    throw error;
+  }
 
   if (outcome === "not_found") {
     return { kind: "subscription_not_found" as const };

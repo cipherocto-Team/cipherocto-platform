@@ -21,6 +21,14 @@ export const registerPaymentRoutes = async (
     "/api/v1/billing-accounts/:billingAccountId/subscriptions/:subscriptionId/renew",
     controllers.renew,
   );
+  app.post(
+    "/api/v1/billing-accounts/:billingAccountId/subscriptions/:subscriptionId/autopay",
+    controllers.enableAutopay,
+  );
+  app.delete(
+    "/api/v1/billing-accounts/:billingAccountId/subscriptions/:subscriptionId/autopay",
+    controllers.disableAutopay,
+  );
   app.get(
     "/api/v1/billing-accounts/:billingAccountId/payments",
     controllers.listPayments,

@@ -11,6 +11,11 @@ export const subscriptionSelect = {
   billingInterval: true,
   currentPeriodStartsAt: true,
   currentPeriodEndsAt: true,
+  graceEndsAt: true,
+  autopayMandates: {
+    where: { status: { not: "STOPPED" as const } },
+    select: { status: true, providerSubscriptionId: true },
+  },
   canceledAt: true,
   createdAt: true,
   updatedAt: true,
@@ -123,7 +128,7 @@ export const markSubscriptionCanceled = (
 ) =>
   transaction.subscription.update({
     where: { id: subscriptionId },
-    data: { status: "CANCELED", canceledAt },
+    data: { status: "CANCELED", canceledAt, graceEndsAt: null },
   });
 
 export const findSubscriptionByIdOrThrow = (subscriptionId: string) =>

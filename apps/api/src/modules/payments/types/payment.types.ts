@@ -4,3 +4,8 @@ export type CapturedPayment = {
   amount: number;
   currency: string;
 };
+
+export type RecurringEvent = { providerSubscriptionId: string } & (
+  | { type: "charged"; payment: CapturedPayment }
+  | { type: "authorised" | "failed" | "stopped" }
+);

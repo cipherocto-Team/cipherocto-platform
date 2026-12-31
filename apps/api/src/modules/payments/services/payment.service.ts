@@ -11,7 +11,6 @@ import {
   findPaymentByProviderOrder,
   findBillingAccountPayments,
   findOpenPayment,
-  findPlanFeatures,
   findSubscriptionForCheckout,
   findSubscriptionForWebhook,
   findWebhookEvent,
@@ -20,10 +19,10 @@ import {
   lockSubscriptionById,
   createPaymentTransaction,
   createWebhookEvent,
-  createEntitlements,
   markPaymentCaptured,
-  activateSubscription,
 } from "../repositories/payment.repository.js";
+import { findLiveMandate } from "../repositories/autopay.repository.js";
+import { grantPaidPeriod } from "./period.service.js";
 import { periodEnd } from "../policies/payment.policy.js";
 import type { CapturedPayment } from "../types/payment.types.js";
 import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
@@ -75,6 +74,10 @@ export const createPaymentOrder = async (
             subscription.plan.product.status !== "ACTIVE"
           ) {
             return { kind: "plan_not_available" as const };
+          }
+          const mandate = await findLiveMandate(transaction, subscription.id);
+          if (mandate?.status === "ACTIVE" && subscription.status === "ACTIVE") {
+            return { kind: "autopay_enabled" as const };
           }
           // At most one period can be paid in advance.
           if (
@@ -199,7 +202,8 @@ export const processCapturedWebhook = async (
         now,
       );
       if (claimed.count !== 1) {
-        return "not_activatable" as const;
+        // Already recorded, for example by the autopay charge event.
+        return "already_captured" as const;
       }
 
       const auditEntry = {
@@ -221,34 +225,11 @@ export const processCapturedWebhook = async (
         return "not_activatable" as const;
       }
 
-      const isRenewal = subscription.status !== "PENDING";
-      // Renewing early adds a period after the one already paid for.
-      const paidThrough =
-        isRenewal &&
-        subscription.currentPeriodEndsAt &&
-        subscription.currentPeriodEndsAt > now
-          ? subscription.currentPeriodEndsAt
-          : null;
-      const startsAt = paidThrough ?? now;
-      const endsAt = periodEnd(startsAt, subscription.billingInterval);
-      const planFeatures = await findPlanFeatures(
-        transaction,
-        subscription.planId,
-      );
-      if (planFeatures.length > 0) {
-        await createEntitlements(
-          transaction,
-          paymentTransaction.subscriptionId,
-          planFeatures,
-          startsAt,
-          endsAt,
-        );
-      }
-      await activateSubscription(
+      const { isRenewal } = await grantPaidPeriod(
         transaction,
         paymentTransaction.subscriptionId,
-        (paidThrough && subscription.currentPeriodStartsAt) || startsAt,
-        endsAt,
+        subscription,
+        now,
       );
       await recordAuditLog(transaction, {
         ...auditEntry,

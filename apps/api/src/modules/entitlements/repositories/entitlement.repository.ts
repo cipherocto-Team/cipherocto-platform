@@ -1,3 +1,4 @@
+import { activeGrantFilter } from "../../subscriptions/index.js";
 import { prisma } from "../../../infrastructure/database/prisma.js";
 import type {
   CreateFeatureInput,
@@ -105,14 +106,7 @@ export const findEntitlementGrants = (
   prisma.entitlement.findMany({
     where: {
       featureId: { in: featureIds },
-      startsAt: { lte: now },
-      expiresAt: { gt: now },
-      subscription: {
-        billingAccountId,
-        status: "ACTIVE",
-        currentPeriodStartsAt: { lte: now },
-        currentPeriodEndsAt: { gt: now },
-      },
+      ...activeGrantFilter(billingAccountId, now),
     },
     select: { featureId: true, limitValue: true, expiresAt: true },
   });
