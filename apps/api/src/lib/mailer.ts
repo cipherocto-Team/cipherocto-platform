@@ -48,3 +48,23 @@ export const sendPasswordResetEmail = (
     "Reset your password by opening this link:",
     resetUrl,
   );
+
+export const sendOrganizationInvitationEmail = async (
+  recipient: string,
+  organizationName: string,
+  role: string,
+  token: string,
+): Promise<void> => {
+  await transporter.sendMail({
+    from: env.SMTP_FROM,
+    to: recipient,
+    subject: `Invitation to join ${organizationName} on CipherOcto`,
+    text: [
+      `You have been invited to join ${organizationName} as an organization ${role.toLowerCase()}.`,
+      "Sign in or create an account with this email address, verify the address, and submit this invitation token to accept:",
+      token,
+      "",
+      "Invitation tokens expire after 7 days.",
+    ].join("\n\n"),
+  });
+};
