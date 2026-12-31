@@ -6,6 +6,7 @@ import { env } from "./config/env.js";
 import { registerOrganizationRoutes } from "./organizations.js";
 import { registerProfileRoutes } from "./profiles.js";
 import { registerProductRoutes } from "./products.js";
+import { registerSubscriptionRoutes } from "./subscriptions.js";
 
 export const buildApp = (options: {
   platformAdminEmails?: ReadonlySet<string>;
@@ -31,6 +32,7 @@ export const buildApp = (options: {
     app,
     options.platformAdminEmails ?? new Set(env.PLATFORM_ADMIN_EMAILS),
   );
+  registerSubscriptionRoutes(app);
 
   app.route({
     method: ["GET", "POST"],

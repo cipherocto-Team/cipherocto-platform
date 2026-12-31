@@ -8,19 +8,20 @@ datasource db {
 }
 
 model User {
-  id              String                   @id @default(uuid()) @db.Uuid
-  name            String
-  email           String                   @unique
-  emailVerified   Boolean                  @default(false)
-  image           String?
-  createdAt       DateTime                 @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime                 @updatedAt @db.Timestamptz(3)
-  sessions        Session[]
-  accounts        Account[]
-  profile         UserProfile?
-  billingAccount  BillingAccount?          @relation("PersonalBillingAccount")
-  memberships     OrganizationMembership[]
-  invitationsSent OrganizationInvitation[] @relation("OrganizationInvitationInviter")
+  id                     String                   @id @default(uuid()) @db.Uuid
+  name                   String
+  email                  String                   @unique
+  emailVerified          Boolean                  @default(false)
+  image                  String?
+  createdAt              DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                 @updatedAt @db.Timestamptz(3)
+  sessions               Session[]
+  accounts               Account[]
+  profile                UserProfile?
+  billingAccount         BillingAccount?          @relation("PersonalBillingAccount")
+  memberships            OrganizationMembership[]
+  invitationsSent        OrganizationInvitation[] @relation("OrganizationInvitationInviter")
+  subscriptionsRequested Subscription[]           @relation("SubscriptionRequester")
 
   @@map("users")
 }
@@ -187,6 +188,7 @@ model BillingAccount {
   updatedAt      DateTime           @updatedAt @db.Timestamptz(3)
   user           User?              @relation("PersonalBillingAccount", fields: [userId], references: [id], onDelete: Restrict)
   organization   Organization?      @relation("OrganizationBillingAccount", fields: [organizationId], references: [id], onDelete: Restrict)
+  subscriptions  Subscription[]
 
   @@map("billing_accounts")
 }
@@ -219,10 +221,44 @@ model Plan {
   createdAt       DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
   product         Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  subscriptions   Subscription[]
 
   @@unique([productId, key])
   @@index([productId, status, key])
   @@map("plans")
+}
+
+enum SubscriptionStatus {
+  PENDING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+
+  @@map("subscription_status")
+}
+
+model Subscription {
+  id                String             @id @default(uuid()) @db.Uuid
+  billingAccountId  String             @db.Uuid
+  planId            String             @db.Uuid
+  requestedByUserId String             @db.Uuid
+  idempotencyKey    String             @db.VarChar(128)
+  amountMinor       Int
+  currencyCode      String             @db.VarChar(3)
+  billingInterval   BillingInterval
+  status            SubscriptionStatus @default(PENDING)
+  canceledAt        DateTime?          @db.Timestamptz(3)
+  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @db.Timestamptz(3)
+  billingAccount    BillingAccount     @relation(fields: [billingAccountId], references: [id], onDelete: Restrict)
+  plan              Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  requestedBy       User               @relation("SubscriptionRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([billingAccountId, idempotencyKey])
+  @@index([billingAccountId, id])
+  @@index([planId, status])
+  @@map("subscriptions")
 }
 
 model Application {
