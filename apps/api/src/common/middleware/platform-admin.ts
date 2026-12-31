@@ -1,6 +1,6 @@
 import { fromNodeHeaders } from "better-auth/node";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { auth } from "../../modules/auth/auth.js";
+import { auth } from "../../modules/auth/index.js";
 
 export const requirePlatformAdmin = async (
   request: FastifyRequest,

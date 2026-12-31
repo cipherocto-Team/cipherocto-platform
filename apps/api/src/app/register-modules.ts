@@ -1,20 +1,18 @@
-import { fromNodeHeaders } from "better-auth/node";
 import type { FastifyInstance } from "fastify";
-import { auth } from "../modules/auth/auth.js";
-import { registerBillingAccountRoutes } from "../modules/billing-accounts/billing-accounts.js";
-import { registerPlanRoutes } from "../modules/plans/plans.js";
-import { env } from "../config/env.js";
-import { registerEntitlementRoutes } from "../modules/entitlements/entitlements.js";
-import { registerInvitationRoutes } from "../modules/invitations/invitations.js";
-import { registerMembershipRoutes } from "../modules/memberships/memberships.js";
+import { registerBillingAccountRoutes } from "../modules/billing-accounts/index.js";
+import { registerPlanRoutes } from "../modules/plans/index.js";
+import { registerAuthRoutes } from "../modules/auth/index.js";
+import { registerEntitlementRoutes } from "../modules/entitlements/index.js";
+import { registerInvitationRoutes } from "../modules/invitations/index.js";
+import { registerMembershipRoutes } from "../modules/memberships/index.js";
 import { registerOrganizationRoutes } from "../modules/organizations/index.js";
-import { registerPaymentRoutes } from "../modules/payments/payments.js";
-import { registerProductRoutes } from "../modules/products/products.js";
-import { registerProfileRoutes } from "../modules/users/profiles.js";
+import { registerPaymentRoutes } from "../modules/payments/index.js";
+import { registerProductRoutes } from "../modules/products/index.js";
+import { registerProfileRoutes } from "../modules/users/index.js";
 import type { RazorpayGateway } from "../infrastructure/payments/razorpay.js";
-import { registerServiceAuthRoutes } from "../modules/service-auth/service-auth.js";
-import { registerSubscriptionRoutes } from "../modules/subscriptions/subscriptions.js";
-import { registerUsageRoutes } from "../modules/usage/usage.js";
+import { registerServiceAuthRoutes } from "../modules/service-auth/index.js";
+import { registerSubscriptionRoutes } from "../modules/subscriptions/index.js";
+import { registerUsageRoutes } from "../modules/usage/index.js";
 
 type RegisterModulesOptions = {
   platformAdminEmails: ReadonlySet<string>;
@@ -41,29 +39,5 @@ export const registerModules = (
   app.register(async (paymentsApp) => {
     await registerPaymentRoutes(paymentsApp, razorpayGateway);
   });
-
-  app.route({
-    method: ["GET", "POST"],
-    url: "/api/v1/auth/*",
-    async handler(request, reply) {
-      const headers = fromNodeHeaders(request.headers);
-      headers.delete("content-length");
-
-      const body =
-        request.body === undefined ? undefined : JSON.stringify(request.body);
-      const authRequest = new Request(
-        new URL(request.url, env.BETTER_AUTH_URL),
-        {
-          method: request.method,
-          headers,
-          ...(body === undefined ? {} : { body }),
-        },
-      );
-      const response = await auth.handler(authRequest);
-
-      reply.status(response.status);
-      response.headers.forEach((value, key) => reply.header(key, value));
-      return reply.send(response.body ? await response.text() : null);
-    },
-  });
+  registerAuthRoutes(app);
 };

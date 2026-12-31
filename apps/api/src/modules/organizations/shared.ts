@@ -1,7 +1,7 @@
 import { fromNodeHeaders } from "better-auth/node";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
-import { auth } from "../auth/auth.js";
+import { auth } from "../auth/index.js";
 
 export const organizationParamsSchema = z.object({
   organizationId: z.string().uuid(),
