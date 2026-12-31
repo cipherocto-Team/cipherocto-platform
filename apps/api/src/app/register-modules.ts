@@ -1,11 +1,13 @@
 import { fromNodeHeaders } from "better-auth/node";
 import type { FastifyInstance } from "fastify";
-import { auth } from "../auth.js";
+import { auth } from "../modules/auth/auth.js";
 import { registerBillingAccountRoutes } from "../modules/billing-accounts/billing-accounts.js";
 import { registerPlanRoutes } from "../modules/plans/plans.js";
 import { env } from "../config/env.js";
 import { registerEntitlementRoutes } from "../modules/entitlements/entitlements.js";
-import { registerOrganizationRoutes } from "../organizations.js";
+import { registerInvitationRoutes } from "../modules/invitations/invitations.js";
+import { registerMembershipRoutes } from "../modules/memberships/memberships.js";
+import { registerOrganizationRoutes } from "../modules/organizations/organizations.js";
 import { registerPaymentRoutes } from "../modules/payments/payments.js";
 import { registerProductRoutes } from "../modules/products/products.js";
 import { registerProfileRoutes } from "../modules/users/profiles.js";
@@ -26,6 +28,8 @@ export const registerModules = (
   const { platformAdminEmails, razorpayGateway } = options;
 
   registerOrganizationRoutes(app);
+  registerMembershipRoutes(app);
+  registerInvitationRoutes(app);
   registerProfileRoutes(app);
   registerBillingAccountRoutes(app);
   registerPlanRoutes(app, platformAdminEmails);

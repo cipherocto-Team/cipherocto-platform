@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { env } from "./config/env.js";
-import { sendPasswordResetEmail as deliverPasswordResetEmail } from "./infrastructure/email/mailer.js";
-import { sendVerificationEmail as deliverVerificationEmail } from "./infrastructure/email/mailer.js";
-import { prisma } from "./infrastructure/database/prisma.js";
+import { env } from "../../config/env.js";
+import { sendPasswordResetEmail as deliverPasswordResetEmail } from "../../infrastructure/email/mailer.js";
+import { sendVerificationEmail as deliverVerificationEmail } from "../../infrastructure/email/mailer.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
 
 export const auth = betterAuth({
   appName: "CipherOcto Core",
