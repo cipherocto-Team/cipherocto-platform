@@ -62,7 +62,12 @@ export const createProductControllers = (
   },
 
   createProduct: async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!(await requirePlatformAdmin(request, reply, platformAdminEmails))) {
+    const actorUserId = await requirePlatformAdmin(
+      request,
+      reply,
+      platformAdminEmails,
+    );
+    if (!actorUserId) {
       return;
     }
 
@@ -71,7 +76,9 @@ export const createProductControllers = (
       return invalidRequest(reply, parsedBody.error.issues);
     }
 
-    const result = await createAdminProduct(parsedBody.data);
+    const result = await createAdminProduct(
+      actorUserId,
+      parsedBody.data);
     if (result.kind === "duplicate") {
       return reply.code(409).send({ error: "product_key_already_exists" });
     }
@@ -79,7 +86,12 @@ export const createProductControllers = (
   },
 
   updateProduct: async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!(await requirePlatformAdmin(request, reply, platformAdminEmails))) {
+    const actorUserId = await requirePlatformAdmin(
+      request,
+      reply,
+      platformAdminEmails,
+    );
+    if (!actorUserId) {
       return;
     }
 
@@ -93,6 +105,7 @@ export const createProductControllers = (
     }
 
     const result = await updateAdminProduct(
+      actorUserId,
       parsedParams.data.productId,
       parsedBody.data,
     );
@@ -106,7 +119,12 @@ export const createProductControllers = (
   },
 
   createApplication: async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!(await requirePlatformAdmin(request, reply, platformAdminEmails))) {
+    const actorUserId = await requirePlatformAdmin(
+      request,
+      reply,
+      platformAdminEmails,
+    );
+    if (!actorUserId) {
       return;
     }
 
@@ -120,6 +138,7 @@ export const createProductControllers = (
     }
 
     const result = await createAdminApplication(
+      actorUserId,
       parsedParams.data.productId,
       parsedBody.data,
     );
@@ -135,7 +154,12 @@ export const createProductControllers = (
   },
 
   updateApplication: async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!(await requirePlatformAdmin(request, reply, platformAdminEmails))) {
+    const actorUserId = await requirePlatformAdmin(
+      request,
+      reply,
+      platformAdminEmails,
+    );
+    if (!actorUserId) {
       return;
     }
 
@@ -149,6 +173,7 @@ export const createProductControllers = (
     }
 
     const result = await updateAdminApplication(
+      actorUserId,
       parsedParams.data.productId,
       parsedParams.data.applicationId,
       parsedBody.data,

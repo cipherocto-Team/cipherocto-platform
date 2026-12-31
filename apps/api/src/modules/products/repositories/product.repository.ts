@@ -5,6 +5,7 @@ import type {
   UpdateApplicationInput,
   UpdateProductInput,
 } from "../schemas/product.schema.js";
+import type { Prisma } from "../../../generated/prisma/client.js";
 
 const publicProductSelect = {
   id: true,
@@ -70,8 +71,11 @@ export const findAdminProducts = (cursor: string | undefined, take: number) =>
     take,
   });
 
-export const createProduct = (input: CreateProductInput) =>
-  prisma.product.create({
+export const createProduct = (
+  input: CreateProductInput,
+  db: Prisma.TransactionClient = prisma,
+) =>
+  db.product.create({
     data: { ...input, description: input.description ?? null },
     select: adminProductSelect,
   });
@@ -79,8 +83,9 @@ export const createProduct = (input: CreateProductInput) =>
 export const updateProduct = async (
   productId: string,
   input: UpdateProductInput,
+  db: Prisma.TransactionClient = prisma,
 ) => {
-  const updated = await prisma.product.updateMany({
+  const updated = await db.product.updateMany({
     where: { id: productId },
     data: {
       ...(input.key !== undefined ? { key: input.key } : {}),
@@ -94,7 +99,7 @@ export const updateProduct = async (
   if (updated.count !== 1) {
     return null;
   }
-  return prisma.product.findUniqueOrThrow({
+  return db.product.findUniqueOrThrow({
     where: { id: productId },
     select: adminProductSelect,
   });
@@ -109,8 +114,9 @@ export const findProductId = (productId: string) =>
 export const createApplication = (
   productId: string,
   input: CreateApplicationInput,
+  db: Prisma.TransactionClient = prisma,
 ) =>
-  prisma.application.create({
+  db.application.create({
     data: {
       ...input,
       description: input.description ?? null,
@@ -136,8 +142,9 @@ export const findProductStatus = (productId: string) =>
 export const updateApplication = (
   applicationId: string,
   input: UpdateApplicationInput,
+  db: Prisma.TransactionClient = prisma,
 ) =>
-  prisma.application.update({
+  db.application.update({
     where: { id: applicationId },
     data: {
       ...(input.key !== undefined ? { key: input.key } : {}),

@@ -1,4 +1,5 @@
 import { prisma } from "../../../infrastructure/database/prisma.js";
+import type { Prisma } from "../../../generated/prisma/client.js";
 
 const organizationSummarySelect = {
   id: true,
@@ -13,22 +14,25 @@ const organizationMembershipSelect = {
   organization: { select: organizationSummarySelect },
 } as const;
 
-export const createOrganizationWithOwner = (name: string, userId: string) =>
-  prisma.$transaction(async (transaction) => {
-    const organization = await transaction.organization.create({
-      data: { name },
-    });
-
-    await transaction.organizationMembership.create({
-      data: {
-        organizationId: organization.id,
-        userId,
-        role: "OWNER",
-      },
-    });
-
-    return organization;
+export const createOrganizationWithOwner = async (
+  transaction: Prisma.TransactionClient,
+  name: string,
+  userId: string,
+) => {
+  const organization = await transaction.organization.create({
+    data: { name },
   });
+
+  await transaction.organizationMembership.create({
+    data: {
+      organizationId: organization.id,
+      userId,
+      role: "OWNER",
+    },
+  });
+
+  return organization;
+};
 
 export const listOrganizationMembershipsForUser = (userId: string) =>
   prisma.organizationMembership.findMany({

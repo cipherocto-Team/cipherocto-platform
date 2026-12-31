@@ -15,6 +15,7 @@ import type {
   MembershipRoleChangeResult,
 } from "../types/membership.types.js";
 import { paginate } from "../../../common/pagination/paginate.js";
+import { recordAuditLog } from "../../audit-logs/index.js";
 
 export const listMembersForUser = async (
   organizationId: string,
@@ -92,9 +93,18 @@ export const changeMemberRole = async (
       role,
     );
 
-    return updated.count === 1
-      ? { kind: "updated" }
-      : { kind: "error", error: "membership_changed_retry" };
+    if (updated.count !== 1) {
+      return { kind: "error", error: "membership_changed_retry" };
+    }
+    await recordAuditLog(transaction, {
+      actorUserId,
+      organizationId,
+      action: "member.role_changed",
+      targetType: "user",
+      targetId: userId,
+      metadata: { from: targetMembership.role, to: role },
+    });
+    return { kind: "updated" };
   });
 
 export const removeMember = async (
@@ -137,7 +147,16 @@ export const removeMember = async (
       targetMembership.role,
     );
 
-    return deleted.count === 1
-      ? { kind: "removed" }
-      : { kind: "error", error: "membership_changed_retry" };
+    if (deleted.count !== 1) {
+      return { kind: "error", error: "membership_changed_retry" };
+    }
+    await recordAuditLog(transaction, {
+      actorUserId,
+      organizationId,
+      action: "member.removed",
+      targetType: "user",
+      targetId: userId,
+      metadata: { role: targetMembership.role },
+    });
+    return { kind: "removed" };
   });

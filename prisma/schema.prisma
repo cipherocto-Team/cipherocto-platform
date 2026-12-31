@@ -443,3 +443,19 @@ model ServiceAccessToken {
   @@index([serviceClientId, expiresAt])
   @@map("service_access_tokens")
 }
+
+// No foreign keys: entries must outlive the users and organizations they name.
+model AuditLog {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String?  @db.Uuid
+  actorUserId    String?  @db.Uuid
+  action         String   @db.VarChar(80)
+  targetType     String   @db.VarChar(60)
+  targetId       String   @db.VarChar(80)
+  metadata       Json?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([organizationId, id])
+  @@index([action, id])
+  @@map("audit_logs")
+}

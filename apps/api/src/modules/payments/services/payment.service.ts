@@ -23,10 +23,12 @@ import {
 import { periodEnd } from "../policies/payment.policy.js";
 import type { CapturedPayment } from "../types/payment.types.js";
 import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
+import { recordAuditLog } from "../../audit-logs/index.js";
 
 export const createCheckout = async (
   request: FastifyRequest,
-  billingAccountId: string,
+  actorUserId: string,
+  access: { billingAccountId: string; organizationId: string | null },
   subscriptionId: string,
   gateway: RazorpayGateway,
 ) => {
@@ -40,12 +42,12 @@ export const createCheckout = async (
         await lockSubscription(
           transaction,
           subscriptionId,
-          billingAccountId,
+          access.billingAccountId,
         );
         const subscription = await findSubscriptionForCheckout(
           transaction,
           subscriptionId,
-          billingAccountId,
+          access.billingAccountId,
         );
         if (!subscription) {
           return { kind: "not_found" as const };
@@ -80,6 +82,17 @@ export const createCheckout = async (
           order.amount,
           order.currency,
         );
+        await recordAuditLog(transaction, {
+          actorUserId,
+          organizationId: access.organizationId,
+          action: "payment.order_created",
+          targetType: "subscription",
+          targetId: subscription.id,
+          metadata: {
+            amountMinor: order.amount,
+            currencyCode: order.currency,
+          },
+        });
         return { kind: "created" as const, payment };
       },
       { maxWait: 5_000, timeout: 15_000 },
@@ -175,6 +188,17 @@ export const processCapturedWebhook = async (
         startsAt,
         endsAt,
       );
+      await recordAuditLog(transaction, {
+        actorUserId: null,
+        organizationId: subscription.billingAccount.organizationId,
+        action: "subscription.activated",
+        targetType: "subscription",
+        targetId: paymentTransaction.subscriptionId,
+        metadata: {
+          amountMinor: paymentTransaction.amountMinor,
+          currencyCode: paymentTransaction.currencyCode,
+        },
+      });
       return "captured" as const;
     });
     return { kind: "processed" as const, result };

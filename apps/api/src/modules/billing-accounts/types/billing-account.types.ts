@@ -3,7 +3,7 @@ export type OrganizationRole = "OWNER" | "ADMIN" | "MEMBER";
 export type BillingAccountAction = "read" | "manage";
 
 export type BillingAccountAccess =
-  | { billingAccountId: string }
+  | { billingAccountId: string; organizationId: string | null }
   | { statusCode: 403 | 404; error: string };
 
 export type BillingAccountSummary = {

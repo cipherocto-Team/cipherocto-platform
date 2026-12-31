@@ -64,7 +64,12 @@ export const createPlanControllers = (
   },
 
   createPlan: async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!(await requirePlatformAdmin(request, reply, platformAdminEmails))) {
+    const actorUserId = await requirePlatformAdmin(
+      request,
+      reply,
+      platformAdminEmails,
+    );
+    if (!actorUserId) {
       return;
     }
 
@@ -78,6 +83,7 @@ export const createPlanControllers = (
     }
 
     const result = await createAdminPlan(
+      actorUserId,
       parsedParams.data.productId,
       parsedBody.data,
     );
@@ -91,7 +97,12 @@ export const createPlanControllers = (
   },
 
   updatePlan: async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!(await requirePlatformAdmin(request, reply, platformAdminEmails))) {
+    const actorUserId = await requirePlatformAdmin(
+      request,
+      reply,
+      platformAdminEmails,
+    );
+    if (!actorUserId) {
       return;
     }
 
@@ -105,6 +116,7 @@ export const createPlanControllers = (
     }
 
     const result = await updateAdminPlan(
+      actorUserId,
       parsedParams.data.productId,
       parsedParams.data.planId,
       parsedBody.data,

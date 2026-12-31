@@ -3,6 +3,7 @@ import type {
   CreateServiceClientInput,
   ServiceScope,
 } from "../schemas/service-auth.schema.js";
+import type { Prisma } from "../../../generated/prisma/client.js";
 
 export const findApplication = (productId: string, applicationId: string) =>
   prisma.application.findFirst({
@@ -19,8 +20,9 @@ export const createServiceClient = (
   clientId: string,
   clientSecretHash: string,
   input: CreateServiceClientInput,
+  db: Prisma.TransactionClient = prisma,
 ) =>
-  prisma.serviceClient.create({
+  db.serviceClient.create({
     data: {
       applicationId,
       clientId,
@@ -75,8 +77,11 @@ export const findServiceClientForRevocation = (
     select: { id: true, revokedAt: true },
   });
 
-export const revokeServiceClient = (serviceClientId: string, revokedAt: Date) =>
-  prisma.serviceClient.update({
+export const revokeServiceClient = (
+  serviceClientId: string, revokedAt: Date,
+  db: Prisma.TransactionClient = prisma,
+) =>
+  db.serviceClient.update({
     where: { id: serviceClientId },
     data: { revokedAt },
     select: { revokedAt: true },

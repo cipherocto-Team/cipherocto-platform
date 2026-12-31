@@ -13,6 +13,7 @@ import type { RazorpayGateway } from "../infrastructure/payments/razorpay.js";
 import { registerServiceAuthRoutes } from "../modules/service-auth/index.js";
 import { registerSubscriptionRoutes } from "../modules/subscriptions/index.js";
 import { registerUsageRoutes } from "../modules/usage/index.js";
+import { registerAuditLogRoutes } from "../modules/audit-logs/routes/audit-log.routes.js";
 
 type RegisterModulesOptions = {
   platformAdminEmails: ReadonlySet<string>;
@@ -36,6 +37,7 @@ export const registerModules = (
   registerServiceAuthRoutes(app, platformAdminEmails);
   registerSubscriptionRoutes(app);
   registerUsageRoutes(app);
+  registerAuditLogRoutes(app, platformAdminEmails);
   app.register(async (paymentsApp) => {
     await registerPaymentRoutes(paymentsApp, razorpayGateway);
   });

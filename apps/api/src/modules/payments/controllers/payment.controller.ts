@@ -51,7 +51,8 @@ export const createPaymentControllers = (gateway: RazorpayGateway) => ({
 
     const result = await createCheckout(
       request,
-      access.billingAccountId,
+      userId,
+      access,
       parsedParams.data.subscriptionId,
       gateway,
     );

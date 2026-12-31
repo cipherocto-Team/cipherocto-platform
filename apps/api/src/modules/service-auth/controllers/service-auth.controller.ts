@@ -20,7 +20,12 @@ export const createServiceAuthControllers = (
   platformAdminEmails: ReadonlySet<string>,
 ) => ({
   createServiceClient: async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!(await requirePlatformAdmin(request, reply, platformAdminEmails))) {
+    const actorUserId = await requirePlatformAdmin(
+      request,
+      reply,
+      platformAdminEmails,
+    );
+    if (!actorUserId) {
       return;
     }
     const parsedParams = applicationParamsSchema.safeParse(request.params);
@@ -32,6 +37,7 @@ export const createServiceAuthControllers = (
       ]);
     }
     const result = await createAdminServiceClient(
+      actorUserId,
       parsedParams.data.productId,
       parsedParams.data.applicationId,
       parsedBody.data,
@@ -79,7 +85,12 @@ export const createServiceAuthControllers = (
   },
 
   revokeServiceClient: async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!(await requirePlatformAdmin(request, reply, platformAdminEmails))) {
+    const actorUserId = await requirePlatformAdmin(
+      request,
+      reply,
+      platformAdminEmails,
+    );
+    if (!actorUserId) {
       return;
     }
     const parsedParams = serviceClientParamsSchema.safeParse(request.params);
@@ -87,6 +98,7 @@ export const createServiceAuthControllers = (
       return invalidRequest(reply, parsedParams.error.issues);
     }
     const result = await revokeAdminServiceClient(
+      actorUserId,
       parsedParams.data.productId,
       parsedParams.data.applicationId,
       parsedParams.data.serviceClientId,

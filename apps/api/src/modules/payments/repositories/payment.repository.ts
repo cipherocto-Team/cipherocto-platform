@@ -114,7 +114,12 @@ export const findSubscriptionForWebhook = (
 ) =>
   transaction.subscription.findUnique({
     where: { id: subscriptionId },
-    select: { status: true, billingInterval: true, planId: true },
+    select: {
+      status: true,
+      billingInterval: true,
+      planId: true,
+      billingAccount: { select: { organizationId: true } },
+    },
   });
 
 export const findPlanFeatures = (

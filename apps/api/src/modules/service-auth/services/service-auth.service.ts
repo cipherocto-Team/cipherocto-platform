@@ -28,10 +28,12 @@ import type { ServiceAuthorization } from "../types/service-auth.types.js";
 import { getBillingAccountAccess } from "../../billing-accounts/index.js";
 import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
 import { paginate } from "../../../common/pagination/paginate.js";
+import { withAuditLog } from "../../audit-logs/index.js";
 
 const SERVICE_TOKEN_TTL_SECONDS = 15 * 60;
 
 export const createAdminServiceClient = async (
+  actorUserId: string,
   productId: string,
   applicationId: string,
   input: CreateServiceClientInput,
@@ -50,11 +52,22 @@ export const createAdminServiceClient = async (
   const clientId = `co_client_${randomBytes(18).toString("base64url")}`;
   const clientSecret = `co_secret_${randomBytes(32).toString("base64url")}`;
   try {
-    const serviceClient = await persistServiceClient(
-      application.id,
-      clientId,
-      hashSecret(clientSecret),
-      input,
+    const serviceClient = await withAuditLog(
+      (db) =>
+        persistServiceClient(
+          application.id,
+          clientId,
+          hashSecret(clientSecret),
+          input,
+          db,
+        ),
+      (result) => ({
+        actorUserId,
+        action: "service_client.created",
+        targetType: "service_client",
+        targetId: result.id,
+        metadata: { scopes: input.scopes },
+      }),
     );
     return { kind: "created" as const, serviceClient, clientSecret };
   } catch (error: unknown) {
@@ -92,6 +105,7 @@ export const listAdminServiceClients = async (
 };
 
 export const revokeAdminServiceClient = async (
+  actorUserId: string,
   productId: string,
   applicationId: string,
   serviceClientId: string,
@@ -110,7 +124,15 @@ export const revokeAdminServiceClient = async (
       serviceClient: { id: client.id, revokedAt: client.revokedAt },
     };
   }
-  const updated = await persistClientRevocation(client.id, new Date());
+  const updated = await withAuditLog(
+    (db) => persistClientRevocation(client.id, new Date(), db),
+    () => ({
+      actorUserId,
+      action: "service_client.revoked",
+      targetType: "service_client",
+      targetId: client.id,
+    }),
+  );
   return {
     kind: "revoked" as const,
     serviceClient: { id: client.id, revokedAt: updated.revokedAt },

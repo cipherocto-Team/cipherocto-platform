@@ -1,0 +1,34 @@
+export type AuditAction =
+  | "organization.created"
+  | "member.role_changed"
+  | "member.removed"
+  | "invitation.created"
+  | "invitation.resent"
+  | "invitation.revoked"
+  | "invitation.accepted"
+  | "subscription.requested"
+  | "subscription.canceled"
+  | "subscription.activated"
+  | "payment.order_created"
+  | "product.created"
+  | "product.updated"
+  | "application.created"
+  | "application.updated"
+  | "plan.created"
+  | "plan.updated"
+  | "feature.created"
+  | "plan_feature.set"
+  | "plan_feature.removed"
+  | "service_client.created"
+  | "service_client.revoked";
+
+export type AuditEntry = {
+  // null means the system acted, for example on a payment webhook.
+  actorUserId: string | null;
+  organizationId?: string | null;
+  action: AuditAction;
+  targetType: string;
+  targetId: string;
+  // Never put secrets, tokens or email addresses here.
+  metadata?: Record<string, string | number | boolean | string[] | null>;
+};

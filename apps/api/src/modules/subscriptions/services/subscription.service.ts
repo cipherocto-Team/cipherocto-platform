@@ -17,6 +17,7 @@ import type {
 import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
 import { paginate } from "../../../common/pagination/paginate.js";
 import { getBillingAccountAccess } from "../../billing-accounts/index.js";
+import { recordAuditLog, withAuditLog } from "../../audit-logs/index.js";
 
 export const listBillingAccountSubscriptions = async (
   userId: string,
@@ -81,14 +82,26 @@ export const createBillingAccountSubscription = async (
   try {
     return {
       kind: "created" as const,
-      subscription: await persistSubscription(
-        access.billingAccountId,
-        userId,
-        idempotencyKey,
-        plan.id,
-        plan.amountMinor,
-        plan.currencyCode,
-        plan.billingInterval,
+      subscription: await withAuditLog(
+        (db) =>
+          persistSubscription(
+            access.billingAccountId,
+            userId,
+            idempotencyKey,
+            plan.id,
+            plan.amountMinor,
+            plan.currencyCode,
+            plan.billingInterval,
+            db,
+          ),
+        (result) => ({
+          actorUserId: userId,
+          organizationId: access.organizationId,
+          action: "subscription.requested",
+          targetType: "subscription",
+          targetId: result.id,
+          metadata: { planId: plan.id },
+        }),
       ),
     };
   } catch (error: unknown) {
@@ -150,6 +163,13 @@ export const cancelBillingAccountSubscription = async (
       return "payment_in_progress" as const;
     }
     await markSubscriptionCanceled(transaction, current.id, new Date());
+    await recordAuditLog(transaction, {
+      actorUserId: userId,
+      organizationId: access.organizationId,
+      action: "subscription.canceled",
+      targetType: "subscription",
+      targetId: current.id,
+    });
     return "canceled" as const;
   });
 

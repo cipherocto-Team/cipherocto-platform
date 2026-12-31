@@ -3,6 +3,7 @@ import type {
   CreatePlanInput,
   UpdatePlanInput,
 } from "../schemas/plan.schema.js";
+import type { Prisma } from "../../../generated/prisma/client.js";
 
 const publicPlanSelect = {
   id: true,
@@ -57,8 +58,11 @@ export const findPlans = (
     take,
   });
 
-export const createPlan = (productId: string, input: CreatePlanInput) =>
-  prisma.plan.create({
+export const createPlan = (
+  productId: string, input: CreatePlanInput,
+  db: Prisma.TransactionClient = prisma,
+) =>
+  db.plan.create({
     data: {
       ...input,
       description: input.description ?? null,
@@ -79,8 +83,11 @@ export const findProductStatus = (productId: string) =>
     select: { status: true },
   });
 
-export const updatePlan = (planId: string, input: UpdatePlanInput) =>
-  prisma.plan.update({
+export const updatePlan = (
+  planId: string, input: UpdatePlanInput,
+  db: Prisma.TransactionClient = prisma,
+) =>
+  db.plan.update({
     where: { id: planId },
     data: {
       ...(input.key !== undefined ? { key: input.key } : {}),

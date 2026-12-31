@@ -19,6 +19,7 @@ import {
 } from "../policies/invitation.policy.js";
 import type { CreateInvitationInput } from "../schemas/invitation.schema.js";
 import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
+import { withAuditLog } from "../../audit-logs/index.js";
 
 const invitationLifetimeMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -41,12 +42,24 @@ export const createOrganizationInvitation = async (
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + invitationLifetimeMs);
   try {
-    const invitation = await createOrRefreshPendingInvitation(
-      organizationId,
-      userId,
-      input,
-      hashInvitationToken(token),
-      expiresAt,
+    const invitation = await withAuditLog(
+      (db) =>
+        createOrRefreshPendingInvitation(
+          db,
+          organizationId,
+          userId,
+          input,
+          hashInvitationToken(token),
+          expiresAt,
+        ),
+      (result) => ({
+        actorUserId: userId,
+        organizationId,
+        action: "invitation.created",
+        targetType: "invitation",
+        targetId: result.id,
+        metadata: { role: result.role },
+      }),
     );
     try {
       await sendOrganizationInvitationEmail(
@@ -136,12 +149,26 @@ export const resendOrganizationInvitation = async (
 
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + invitationLifetimeMs);
-  const updated = await rotateInvitationToken(
-    organizationId,
-    invitationId,
-    userId,
-    hashInvitationToken(token),
-    expiresAt,
+  const updated = await withAuditLog(
+    (db) =>
+      rotateInvitationToken(
+        organizationId,
+        invitationId,
+        userId,
+        hashInvitationToken(token),
+        expiresAt,
+        db,
+      ),
+    (result) =>
+      result.count === 1
+        ? {
+            actorUserId: userId,
+            organizationId,
+            action: "invitation.resent",
+            targetType: "invitation",
+            targetId: invitationId,
+          }
+        : null,
   );
   if (updated.count !== 1) {
     return { kind: "error" as const, error: "invitation_not_found" as const };
@@ -190,7 +217,20 @@ export const revokeOrganizationInvitation = async (
   if (!canManageInvitationRole(actor.role, invitation.role)) {
     return { kind: "error" as const, error: "forbidden" as const };
   }
-  if (!(await revokeActiveInvitation(organizationId, invitationId))) {
+  const revoked = await withAuditLog(
+    (db) => revokeActiveInvitation(organizationId, invitationId, db),
+    (result) =>
+      result
+        ? {
+            actorUserId: userId,
+            organizationId,
+            action: "invitation.revoked",
+            targetType: "invitation",
+            targetId: invitationId,
+          }
+        : null,
+  );
+  if (!revoked) {
     return { kind: "error" as const, error: "invitation_not_found" as const };
   }
   return { kind: "revoked" as const };
@@ -217,12 +257,27 @@ export const acceptOrganizationInvitation = async (
     return { kind: "error" as const, error: "already_a_member" as const };
   }
 
-  const accepted = await acceptInvitationTransaction(
-    invitation.id,
-    invitation.organizationId,
-    userId,
-    invitation.role,
-    new Date(),
+  const accepted = await withAuditLog(
+    (db) =>
+      acceptInvitationTransaction(
+        db,
+        invitation.id,
+        invitation.organizationId,
+        userId,
+        invitation.role,
+        new Date(),
+      ),
+    (result) =>
+      result
+        ? {
+            actorUserId: userId,
+            organizationId: invitation.organizationId,
+            action: "invitation.accepted",
+            targetType: "invitation",
+            targetId: invitation.id,
+            metadata: { role: invitation.role },
+          }
+        : null,
   );
   if (!accepted) {
     return { kind: "error" as const, error: "invitation_not_found" as const };

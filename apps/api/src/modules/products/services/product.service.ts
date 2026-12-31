@@ -20,6 +20,7 @@ import type {
 } from "../schemas/product.schema.js";
 import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
 import { paginate } from "../../../common/pagination/paginate.js";
+import { withAuditLog } from "../../audit-logs/index.js";
 
 export const getPublicProductCatalog = async ({
   cursor,
@@ -40,9 +41,20 @@ export const getAdminProductCatalog = async ({
   return paginate(items, pageSize, (product) => product.key);
 };
 
-export const createAdminProduct = async (input: CreateProductInput) => {
+export const createAdminProduct = async (
+  actorUserId: string,
+  input: CreateProductInput) => {
   try {
-    return { kind: "created" as const, product: await createProduct(input) };
+    const product = await withAuditLog(
+        (db) => createProduct(input, db),
+        (result) => ({
+          actorUserId,
+          action: "product.created",
+          targetType: "product",
+          targetId: result.id,
+        }),
+      );
+    return { kind: "created" as const, product };
   } catch (error: unknown) {
     if (isUniqueConstraintError(error)) {
       return { kind: "duplicate" as const };
@@ -52,11 +64,22 @@ export const createAdminProduct = async (input: CreateProductInput) => {
 };
 
 export const updateAdminProduct = async (
+  actorUserId: string,
   productId: string,
   input: UpdateProductInput,
 ) => {
   try {
-    const product = await updateProduct(productId, input);
+    const product = await withAuditLog(
+      (db) => updateProduct(productId, input, db),
+      (result) =>
+        result && {
+          actorUserId,
+          action: "product.updated",
+          targetType: "product",
+          targetId: productId,
+          metadata: { fields: Object.keys(input) },
+        },
+    );
     return product
       ? { kind: "updated" as const, product }
       : { kind: "not_found" as const };
@@ -69,6 +92,7 @@ export const updateAdminProduct = async (
 };
 
 export const createAdminApplication = async (
+  actorUserId: string,
   productId: string,
   input: CreateApplicationInput,
 ) => {
@@ -78,7 +102,15 @@ export const createAdminApplication = async (
   try {
     return {
       kind: "created" as const,
-      application: await createApplication(productId, input),
+      application: await withAuditLog(
+        (db) => createApplication(productId, input, db),
+        (result) => ({
+          actorUserId,
+          action: "application.created",
+          targetType: "application",
+          targetId: result.id,
+        }),
+      ),
     };
   } catch (error: unknown) {
     if (isUniqueConstraintError(error)) {
@@ -89,6 +121,7 @@ export const createAdminApplication = async (
 };
 
 export const updateAdminApplication = async (
+  actorUserId: string,
   productId: string,
   applicationId: string,
   input: UpdateApplicationInput,
@@ -106,7 +139,16 @@ export const updateAdminApplication = async (
   }
 
   try {
-    await updateApplication(application.id, input);
+    await withAuditLog(
+        (db) => updateApplication(application.id, input, db),
+        () => ({
+          actorUserId,
+          action: "application.updated",
+          targetType: "application",
+          targetId: application.id,
+          metadata: { fields: Object.keys(input) },
+        }),
+      );
     return {
       kind: "updated" as const,
       application: await findApplicationById(application.id),

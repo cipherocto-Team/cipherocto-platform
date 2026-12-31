@@ -24,6 +24,7 @@ import type {
 } from "../schemas/entitlement.schema.js";
 import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
 import { paginate } from "../../../common/pagination/paginate.js";
+import { withAuditLog } from "../../audit-logs/index.js";
 
 export const listProductFeatures = async (
   productId: string,
@@ -43,6 +44,7 @@ export const listProductFeatures = async (
 };
 
 export const createProductFeature = async (
+  actorUserId: string,
   productId: string,
   input: CreateFeatureInput,
 ) => {
@@ -56,7 +58,15 @@ export const createProductFeature = async (
   try {
     return {
       kind: "created" as const,
-      feature: await persistFeature(product.id, input),
+      feature: await withAuditLog(
+        (db) => persistFeature(product.id, input, db),
+        (result) => ({
+          actorUserId,
+          action: "feature.created",
+          targetType: "feature",
+          targetId: result.id,
+        }),
+      ),
     };
   } catch (error: unknown) {
     if (isUniqueConstraintError(error)) {
@@ -78,6 +88,7 @@ export const listPlanFeatures = async (productId: string, planId: string) => {
 };
 
 export const setPlanFeature = async (
+  actorUserId: string,
   productId: string,
   planId: string,
   featureId: string,
@@ -99,7 +110,16 @@ export const setPlanFeature = async (
   if (!canFeatureHaveLimit(feature.type, input.limitValue)) {
     return { kind: "boolean_feature_cannot_have_limit" as const };
   }
-  const mapping = await upsertPlanFeature(plan.id, feature.id, input);
+  const mapping = await withAuditLog(
+    (db) => upsertPlanFeature(plan.id, feature.id, input, db),
+    () => ({
+      actorUserId,
+      action: "plan_feature.set",
+      targetType: "plan",
+      targetId: plan.id,
+      metadata: { featureId: feature.id, limitValue: input.limitValue },
+    }),
+  );
   return {
     kind: "updated" as const,
     feature: mapping.feature,
@@ -108,6 +128,7 @@ export const setPlanFeature = async (
 };
 
 export const removePlanFeature = async (
+  actorUserId: string,
   productId: string,
   planId: string,
   featureId: string,
@@ -119,7 +140,19 @@ export const removePlanFeature = async (
   if (plan.status === "RETIRED") {
     return { kind: "plan_retired" as const };
   }
-  const deleted = await deletePlanFeature(plan.id, featureId);
+  const deleted = await withAuditLog(
+    (db) => deletePlanFeature(plan.id, featureId, db),
+    (result) =>
+      result.count === 1
+        ? {
+            actorUserId,
+            action: "plan_feature.removed",
+            targetType: "plan",
+            targetId: plan.id,
+            metadata: { featureId },
+          }
+        : null,
+  );
   if (deleted.count !== 1) {
     return { kind: "plan_feature_not_found" as const };
   }

@@ -10,12 +10,22 @@ import type {
   OrganizationSummary,
   OrganizationWithRole,
 } from "../types/organization.types.js";
+import { withAuditLog } from "../../audit-logs/index.js";
 
 export const createOrganization = async (
   userId: string,
   input: CreateOrganizationInput,
 ) => {
-  const organization = await createOrganizationWithOwner(input.name, userId);
+  const organization = await withAuditLog(
+    (db) => createOrganizationWithOwner(db, input.name, userId),
+    (result) => ({
+      actorUserId: userId,
+      organizationId: result.id,
+      action: "organization.created",
+      targetType: "organization",
+      targetId: result.id,
+    }),
+  );
   return { organization, role: "OWNER" as const };
 };
 

@@ -49,7 +49,12 @@ export const createEntitlementControllers = (
   },
 
   createFeature: async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!(await requirePlatformAdmin(request, reply, platformAdminEmails))) {
+    const actorUserId = await requirePlatformAdmin(
+      request,
+      reply,
+      platformAdminEmails,
+    );
+    if (!actorUserId) {
       return;
     }
     const parsedParams = productParamsSchema.safeParse(request.params);
@@ -61,6 +66,7 @@ export const createEntitlementControllers = (
       ]);
     }
     const result = await createProductFeature(
+      actorUserId,
       parsedParams.data.productId,
       parsedBody.data,
     );
@@ -95,7 +101,12 @@ export const createEntitlementControllers = (
   },
 
   setPlanFeature: async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!(await requirePlatformAdmin(request, reply, platformAdminEmails))) {
+    const actorUserId = await requirePlatformAdmin(
+      request,
+      reply,
+      platformAdminEmails,
+    );
+    if (!actorUserId) {
       return;
     }
     const parsedParams = planFeatureParamsSchema.safeParse(request.params);
@@ -107,6 +118,7 @@ export const createEntitlementControllers = (
       ]);
     }
     const result = await setPlanFeature(
+      actorUserId,
       parsedParams.data.productId,
       parsedParams.data.planId,
       parsedParams.data.featureId,
@@ -130,7 +142,12 @@ export const createEntitlementControllers = (
   },
 
   removePlanFeature: async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!(await requirePlatformAdmin(request, reply, platformAdminEmails))) {
+    const actorUserId = await requirePlatformAdmin(
+      request,
+      reply,
+      platformAdminEmails,
+    );
+    if (!actorUserId) {
       return;
     }
     const parsedParams = planFeatureParamsSchema.safeParse(request.params);
@@ -138,6 +155,7 @@ export const createEntitlementControllers = (
       return invalidRequest(reply, parsedParams.error.issues);
     }
     const result = await removePlanFeature(
+      actorUserId,
       parsedParams.data.productId,
       parsedParams.data.planId,
       parsedParams.data.featureId,

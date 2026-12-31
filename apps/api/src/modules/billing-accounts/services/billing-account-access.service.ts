@@ -23,7 +23,7 @@ export const getBillingAccountAccess = async (
 
   if (billingAccount.type === "PERSONAL") {
     return billingAccount.userId === userId
-      ? { billingAccountId: billingAccount.id }
+      ? { billingAccountId: billingAccount.id, organizationId: null }
       : { statusCode: 404, error: "billing_account_not_found" };
   }
 
@@ -46,5 +46,8 @@ export const getBillingAccountAccess = async (
   if (!isAllowed) {
     return { statusCode: 403, error: "forbidden" };
   }
-  return { billingAccountId: billingAccount.id };
+  return {
+    billingAccountId: billingAccount.id,
+    organizationId: billingAccount.organizationId,
+  };
 };

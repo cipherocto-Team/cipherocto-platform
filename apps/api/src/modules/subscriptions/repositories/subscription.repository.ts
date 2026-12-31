@@ -69,8 +69,9 @@ export const createSubscription = (
   amountMinor: number,
   currencyCode: string,
   billingInterval: "MONTHLY" | "YEARLY",
+  db: Prisma.TransactionClient = prisma,
 ) =>
-  prisma.subscription.create({
+  db.subscription.create({
     data: {
       billingAccountId,
       planId,

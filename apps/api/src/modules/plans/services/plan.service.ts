@@ -15,6 +15,7 @@ import type {
 } from "../schemas/plan.schema.js";
 import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
 import { paginate } from "../../../common/pagination/paginate.js";
+import { withAuditLog } from "../../audit-logs/index.js";
 
 const paginatePlans = <T extends { key: string }>(
   plans: T[],
@@ -54,6 +55,7 @@ export const getAdminPlans = async (
 };
 
 export const createAdminPlan = async (
+  actorUserId: string,
   productId: string,
   input: CreatePlanInput,
 ) => {
@@ -63,7 +65,15 @@ export const createAdminPlan = async (
   try {
     return {
       kind: "created" as const,
-      plan: await createPlan(productId, input),
+      plan: await withAuditLog(
+        (db) => createPlan(productId, input, db),
+        (result) => ({
+          actorUserId,
+          action: "plan.created",
+          targetType: "plan",
+          targetId: result.id,
+        }),
+      ),
     };
   } catch (error: unknown) {
     if (isUniqueConstraintError(error)) {
@@ -74,6 +84,7 @@ export const createAdminPlan = async (
 };
 
 export const updateAdminPlan = async (
+  actorUserId: string,
   productId: string,
   planId: string,
   input: UpdatePlanInput,
@@ -95,7 +106,16 @@ export const updateAdminPlan = async (
   try {
     return {
       kind: "updated" as const,
-      plan: await updatePlan(plan.id, input),
+      plan: await withAuditLog(
+        (db) => updatePlan(plan.id, input, db),
+        () => ({
+          actorUserId,
+          action: "plan.updated",
+          targetType: "plan",
+          targetId: plan.id,
+          metadata: { fields: Object.keys(input) },
+        }),
+      ),
     };
   } catch (error: unknown) {
     if (isUniqueConstraintError(error)) {

@@ -5,6 +5,7 @@ import type {
   FeatureListQuery,
   PlanFeatureInput,
 } from "../schemas/entitlement.schema.js";
+import type { Prisma } from "../../../generated/prisma/client.js";
 
 export const findProduct = (productId: string) =>
   prisma.product.findUnique({
@@ -40,8 +41,11 @@ export const findFeatures = (
     take: query.pageSize + 1,
   });
 
-export const createFeature = (productId: string, input: CreateFeatureInput) =>
-  prisma.feature.create({
+export const createFeature = (
+  productId: string, input: CreateFeatureInput,
+  db: Prisma.TransactionClient = prisma,
+) =>
+  db.feature.create({
     data: {
       ...input,
       description: input.description ?? null,
@@ -75,8 +79,9 @@ export const upsertPlanFeature = (
   planId: string,
   featureId: string,
   input: PlanFeatureInput,
+  db: Prisma.TransactionClient = prisma,
 ) =>
-  prisma.planFeature.upsert({
+  db.planFeature.upsert({
     where: { planId_featureId: { planId, featureId } },
     create: { planId, featureId, limitValue: input.limitValue },
     update: { limitValue: input.limitValue },
@@ -86,8 +91,11 @@ export const upsertPlanFeature = (
     },
   });
 
-export const deletePlanFeature = (planId: string, featureId: string) =>
-  prisma.planFeature.deleteMany({ where: { planId, featureId } });
+export const deletePlanFeature = (
+  planId: string, featureId: string,
+  db: Prisma.TransactionClient = prisma,
+) =>
+  db.planFeature.deleteMany({ where: { planId, featureId } });
 
 export const findEntitlementGrants = (
   featureIds: string[],

@@ -24,6 +24,8 @@ Authenticated billing-account owners and organization admins can record integer 
 
 Platform admins register service clients to active product applications. Clients receive only explicitly assigned `entitlements:read`, `usage:read`, and/or `usage:write` scopes. Client credentials issue opaque bearer tokens that expire after 15 minutes; both client secrets and access tokens are stored as hashes. Service-token requests to entitlement and usage APIs are restricted to the product associated with the client's application. Clients can revoke their own tokens, while platform admins can revoke the entire client and all its tokens.
 
+Sensitive actions are written to an audit log in the same transaction as the action: organization creation, member role changes and removal, invitation changes, subscription requests, cancellation and activation, checkout order creation, catalog, plan and feature changes, and service client registration and revocation. Entries hold identifiers and never secrets, tokens, or email addresses. Sign-in and password events handled by Better Auth, billing account creation, service token issue, and usage recording are not logged. Organization owners and admins read `GET /api/v1/organizations/:organizationId/audit-logs`; platform admins read `GET /api/v1/admin/audit-logs`, optionally filtered by `organizationId` or `action`. Both are cursor-paginated, newest first. There is no retention or purge policy yet.
+
 ## Product boundary
 
 CipherOcto Core provides shared platform capabilities for CipherOcto products:
