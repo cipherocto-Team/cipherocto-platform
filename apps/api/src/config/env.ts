@@ -15,6 +15,16 @@ const envSchema = z.object({
   SMTP_FROM: z.string().email(),
   SMTP_USERNAME: z.string().min(1).optional(),
   SMTP_PASSWORD: z.string().min(1).optional(),
+  PLATFORM_ADMIN_EMAILS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.email())),
 }).superRefine((config, context) => {
   if (Boolean(config.SMTP_USERNAME) !== Boolean(config.SMTP_PASSWORD)) {
     context.addIssue({

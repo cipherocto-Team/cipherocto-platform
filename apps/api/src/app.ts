@@ -3,8 +3,11 @@ import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "./auth.js";
 import { env } from "./config/env.js";
 import { registerOrganizationRoutes } from "./organizations.js";
+import { registerProductRoutes } from "./products.js";
 
-export const buildApp = (): FastifyInstance => {
+export const buildApp = (options: {
+  platformAdminEmails?: ReadonlySet<string>;
+} = {}): FastifyInstance => {
   const app = Fastify({
     logger: {
       redact: {
@@ -17,6 +20,10 @@ export const buildApp = (): FastifyInstance => {
   app.get("/health", async () => ({ status: "ok" }));
 
   registerOrganizationRoutes(app);
+  registerProductRoutes(
+    app,
+    options.platformAdminEmails ?? new Set(env.PLATFORM_ADMIN_EMAILS),
+  );
 
   app.route({
     method: ["GET", "POST"],
