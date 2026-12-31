@@ -5,12 +5,6 @@ import type {
   FeatureType,
 } from "../types/entitlement.types.js";
 
-export const isUniqueConstraintError = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  error.code === "P2002";
-
 export const canFeatureHaveLimit = (
   featureType: FeatureType,
   limitValue: number | null,

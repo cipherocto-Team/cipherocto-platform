@@ -11,6 +11,12 @@ import {
   getOrganizationBillingAccount,
   getPersonalBillingAccount,
 } from "../services/billing-account.service.js";
+import type { BillingAccountAccess } from "../types/billing-account.types.js";
+
+export const replyForAccessError = (
+  reply: FastifyReply,
+  access: Extract<BillingAccountAccess, { statusCode: 403 | 404 }>,
+) => reply.code(access.statusCode).send({ error: access.error });
 
 export const getPersonalBillingAccountController = async (
   request: FastifyRequest,

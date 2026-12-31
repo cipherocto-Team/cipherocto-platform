@@ -7,26 +7,21 @@ import {
   findProductStatus,
   updatePlan,
 } from "../repositories/plan.repository.js";
-import {
-  getPlanUpdateConflict,
-  isUniqueConstraintError,
-} from "../policies/plan.policy.js";
+import { getPlanUpdateConflict } from "../policies/plan.policy.js";
 import type {
   CreatePlanInput,
   PlanListQuery,
   UpdatePlanInput,
 } from "../schemas/plan.schema.js";
+import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
+import { paginate } from "../../../common/pagination/paginate.js";
 
-const paginate = <T extends { key: string }>(plans: T[], pageSize: number) => {
-  const hasMore = plans.length > pageSize;
-  const page = plans.slice(0, pageSize);
-  return {
-    plans: page,
-    pagination: {
-      pageSize,
-      nextCursor: hasMore ? page[page.length - 1]?.key : null,
-    },
-  };
+const paginatePlans = <T extends { key: string }>(
+  plans: T[],
+  pageSize: number,
+) => {
+  const { items, pagination } = paginate(plans, pageSize, (plan) => plan.key);
+  return { plans: items, pagination };
 };
 
 export const getPublicPlans = async (
@@ -40,7 +35,7 @@ export const getPublicPlans = async (
   const plans = await findPlans(product.id, query.cursor, query.pageSize + 1, true);
   return {
     kind: "listed" as const,
-    ...paginate(plans, query.pageSize),
+    ...paginatePlans(plans, query.pageSize),
   };
 };
 
@@ -54,7 +49,7 @@ export const getAdminPlans = async (
   const plans = await findPlans(productId, query.cursor, query.pageSize + 1, false);
   return {
     kind: "listed" as const,
-    ...paginate(plans, query.pageSize),
+    ...paginatePlans(plans, query.pageSize),
   };
 };
 

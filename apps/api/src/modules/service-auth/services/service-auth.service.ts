@@ -14,7 +14,6 @@ import {
 } from "../repositories/service-auth.repository.js";
 import {
   hashSecret,
-  isUniqueConstraintError,
   isServiceScope,
   matchesSecret,
   parseBearerToken,
@@ -26,21 +25,11 @@ import {
   type ServiceScope,
 } from "../schemas/service-auth.schema.js";
 import type { ServiceAuthorization } from "../types/service-auth.types.js";
-import { getBillingAccountAccess } from "../../subscriptions/index.js";
+import { getBillingAccountAccess } from "../../billing-accounts/index.js";
+import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
+import { paginate } from "../../../common/pagination/paginate.js";
 
 const SERVICE_TOKEN_TTL_SECONDS = 15 * 60;
-
-const paginate = <T extends { id: string }>(items: T[], pageSize: number) => {
-  const hasMore = items.length > pageSize;
-  const page = items.slice(0, pageSize);
-  return {
-    items: page,
-    pagination: {
-      pageSize,
-      nextCursor: hasMore ? page[page.length - 1]?.id ?? null : null,
-    },
-  };
-};
 
 export const createAdminServiceClient = async (
   productId: string,
@@ -90,7 +79,11 @@ export const listAdminServiceClients = async (
     query.cursor,
     query.pageSize + 1,
   );
-  const { items, pagination } = paginate(clients, query.pageSize);
+  const { items, pagination } = paginate(
+    clients,
+    query.pageSize,
+    (item) => item.id,
+  );
   return {
     kind: "listed" as const,
     serviceClients: items,

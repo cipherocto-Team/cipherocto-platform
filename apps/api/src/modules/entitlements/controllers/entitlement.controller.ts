@@ -18,9 +18,7 @@ import {
   removePlanFeature,
   setPlanFeature,
 } from "../services/entitlement.service.js";
-
-const invalidRequest = (reply: FastifyReply, issues: unknown[]) =>
-  reply.code(400).send({ error: "invalid_request", issues });
+import { invalidRequest } from "../../../common/http/invalid-request.js";
 
 export const createEntitlementControllers = (
   platformAdminEmails: ReadonlySet<string>,

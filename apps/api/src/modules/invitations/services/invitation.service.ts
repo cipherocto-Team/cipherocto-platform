@@ -16,9 +16,9 @@ import {
   canCreateInvitation,
   canManageInvitationRole,
   hashInvitationToken,
-  isUniqueConstraintError,
 } from "../policies/invitation.policy.js";
 import type { CreateInvitationInput } from "../schemas/invitation.schema.js";
+import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
 
 const invitationLifetimeMs = 7 * 24 * 60 * 60 * 1000;
 

@@ -23,26 +23,6 @@ export const subscriptionSelect = {
   },
 } as const;
 
-export const findBillingAccount = (billingAccountId: string) =>
-  prisma.billingAccount.findUnique({
-    where: { id: billingAccountId },
-    select: {
-      id: true,
-      type: true,
-      userId: true,
-      organizationId: true,
-    },
-  });
-
-export const findOrganizationMembership = (
-  organizationId: string,
-  userId: string,
-) =>
-  prisma.organizationMembership.findUnique({
-    where: { organizationId_userId: { organizationId, userId } },
-    select: { role: true },
-  });
-
 export const findSubscriptions = (
   billingAccountId: string,
   query: ListSubscriptionsQuery,

@@ -14,9 +14,7 @@ import {
   getPublicPlans,
   updateAdminPlan,
 } from "../services/plan.service.js";
-
-const invalidRequest = (reply: FastifyReply, issues: unknown[]) =>
-  reply.code(400).send({ error: "invalid_request", issues });
+import { invalidRequest } from "../../../common/http/invalid-request.js";
 
 export const createPlanControllers = (
   platformAdminEmails: ReadonlySet<string>,

@@ -15,7 +15,6 @@ import {
 import {
   calculateEntitlements,
   canFeatureHaveLimit,
-  isUniqueConstraintError,
 } from "../policies/entitlement.policy.js";
 import type {
   CreateFeatureInput,
@@ -23,18 +22,8 @@ import type {
   FeatureListQuery,
   PlanFeatureInput,
 } from "../schemas/entitlement.schema.js";
-
-const paginate = <T extends { key: string }>(items: T[], pageSize: number) => {
-  const hasMore = items.length > pageSize;
-  const page = items.slice(0, pageSize);
-  return {
-    items: page,
-    pagination: {
-      pageSize,
-      nextCursor: hasMore ? page[page.length - 1]?.key ?? null : null,
-    },
-  };
-};
+import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
+import { paginate } from "../../../common/pagination/paginate.js";
 
 export const listProductFeatures = async (
   productId: string,
@@ -45,7 +34,11 @@ export const listProductFeatures = async (
     return { kind: "product_not_found" as const };
   }
   const features = await findFeatures(product.id, query);
-  const { items, pagination } = paginate(features, query.pageSize);
+  const { items, pagination } = paginate(
+    features,
+    query.pageSize,
+    (item) => item.key,
+  );
   return { kind: "listed" as const, features: items, pagination };
 };
 

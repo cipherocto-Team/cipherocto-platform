@@ -9,9 +9,7 @@ import {
   getBillingAccountUsage,
   recordBillingAccountUsage,
 } from "../services/usage.service.js";
-
-const invalidRequest = (reply: FastifyReply, issues: unknown[]) =>
-  reply.code(400).send({ error: "invalid_request", issues });
+import { invalidRequest } from "../../../common/http/invalid-request.js";
 
 const getUsageErrorStatus = (error: string): number =>
   error === "feature_not_found"

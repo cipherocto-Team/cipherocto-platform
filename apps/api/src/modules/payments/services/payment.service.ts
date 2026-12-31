@@ -20,11 +20,9 @@ import {
   markPaymentCaptured,
   activateSubscription,
 } from "../repositories/payment.repository.js";
-import {
-  isUniqueConstraintError,
-  periodEnd,
-} from "../policies/payment.policy.js";
+import { periodEnd } from "../policies/payment.policy.js";
 import type { CapturedPayment } from "../types/payment.types.js";
+import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
 
 export const createCheckout = async (
   request: FastifyRequest,

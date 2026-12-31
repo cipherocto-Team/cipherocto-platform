@@ -1,6 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { getUserId } from "../../../common/auth/session.js";
-import type { BillingAccountAccess } from "../types/subscription.types.js";
 import {
   billingAccountParamsSchema,
   createSubscriptionSchema,
@@ -14,14 +13,8 @@ import {
   createBillingAccountSubscription,
   listBillingAccountSubscriptions,
 } from "../services/subscription.service.js";
-
-const invalidRequest = (reply: FastifyReply, issues: unknown[]) =>
-  reply.code(400).send({ error: "invalid_request", issues });
-
-export const replyForAccessError = (
-  reply: FastifyReply,
-  access: Extract<BillingAccountAccess, { statusCode: 403 | 404 }>,
-) => reply.code(access.statusCode).send({ error: access.error });
+import { invalidRequest } from "../../../common/http/invalid-request.js";
+import { replyForAccessError } from "../../billing-accounts/index.js";
 
 export const createSubscriptionControllers = () => ({
   listSubscriptions: async (request: FastifyRequest, reply: FastifyReply) => {

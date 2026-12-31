@@ -19,9 +19,7 @@ import {
   updateAdminApplication,
   updateAdminProduct,
 } from "../services/product.service.js";
-
-const invalidRequest = (reply: FastifyReply, issues: unknown) =>
-  reply.code(400).send({ error: "invalid_request", issues });
+import { invalidRequest } from "../../../common/http/invalid-request.js";
 
 export const createProductControllers = (
   platformAdminEmails: ReadonlySet<string>,

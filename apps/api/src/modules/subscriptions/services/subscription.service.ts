@@ -1,8 +1,6 @@
 import { prisma } from "../../../infrastructure/database/prisma.js";
 import {
   createSubscription as persistSubscription,
-  findBillingAccount,
-  findOrganizationMembership,
   findPlanForSubscription,
   findSubscriptionByIdempotencyKey,
   findSubscriptionByIdOrThrow,
@@ -12,68 +10,13 @@ import {
   lockSubscriptionForCancellation,
   markSubscriptionCanceled,
 } from "../repositories/subscription.repository.js";
-import {
-  getOrganizationBillingAccessError,
-  isUniqueConstraintError,
-} from "../policies/subscription.policy.js";
 import type {
   CreateSubscriptionInput,
   ListSubscriptionsQuery,
 } from "../schemas/subscription.schema.js";
-import type {
-  BillingAccountAccess,
-  BillingAccountAction,
-} from "../types/subscription.types.js";
-
-export const getBillingAccountAccess = async (
-  userId: string,
-  billingAccountId: string,
-  action: BillingAccountAction,
-): Promise<BillingAccountAccess> => {
-  const billingAccount = await findBillingAccount(billingAccountId);
-  if (!billingAccount) {
-    return { statusCode: 404, error: "billing_account_not_found" };
-  }
-
-  if (billingAccount.type === "PERSONAL") {
-    return billingAccount.userId === userId
-      ? { billingAccountId: billingAccount.id }
-      : { statusCode: 404, error: "billing_account_not_found" };
-  }
-
-  if (!billingAccount.organizationId) {
-    throw new Error("Organization billing account is missing its organization");
-  }
-
-  const membership = await findOrganizationMembership(
-    billingAccount.organizationId,
-    userId,
-  );
-  if (!membership) {
-    return { statusCode: 404, error: "billing_account_not_found" };
-  }
-
-  const accessError = getOrganizationBillingAccessError(
-    membership.role,
-    action,
-  );
-  if (accessError) {
-    return { statusCode: 403, error: accessError };
-  }
-  return { billingAccountId: billingAccount.id };
-};
-
-const paginate = <T extends { id: string }>(items: T[], pageSize: number) => {
-  const hasMore = items.length > pageSize;
-  const page = items.slice(0, pageSize);
-  return {
-    items: page,
-    pagination: {
-      pageSize,
-      nextCursor: hasMore ? page[page.length - 1]?.id ?? null : null,
-    },
-  };
-};
+import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
+import { paginate } from "../../../common/pagination/paginate.js";
+import { getBillingAccountAccess } from "../../billing-accounts/index.js";
 
 export const listBillingAccountSubscriptions = async (
   userId: string,
@@ -85,7 +28,11 @@ export const listBillingAccountSubscriptions = async (
     return { kind: "access_denied" as const, access };
   }
   const subscriptions = await findSubscriptions(access.billingAccountId, query);
-  const { items, pagination } = paginate(subscriptions, query.pageSize);
+  const { items, pagination } = paginate(
+    subscriptions,
+    query.pageSize,
+    (item) => item.id,
+  );
   return {
     kind: "listed" as const,
     subscriptions: items,

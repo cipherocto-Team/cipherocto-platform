@@ -11,7 +11,6 @@ import {
   updateApplication,
   updateProduct,
 } from "../repositories/product.repository.js";
-import { isUniqueConstraintError } from "../policies/product.policy.js";
 import type {
   CatalogQuery,
   CreateApplicationInput,
@@ -19,23 +18,8 @@ import type {
   UpdateApplicationInput,
   UpdateProductInput,
 } from "../schemas/product.schema.js";
-
-const paginate = <T extends { key?: string }>(
-  items: T[],
-  pageSize: number,
-  cursorKey: (item: T) => string,
-) => {
-  const hasMore = items.length > pageSize;
-  const page = items.slice(0, pageSize);
-  const lastItem = page[page.length - 1];
-  return {
-    items: page,
-    pagination: {
-      pageSize,
-      nextCursor: hasMore && lastItem !== undefined ? cursorKey(lastItem) : null,
-    },
-  };
-};
+import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
+import { paginate } from "../../../common/pagination/paginate.js";
 
 export const getPublicProductCatalog = async ({
   cursor,

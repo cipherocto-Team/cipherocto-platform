@@ -3,7 +3,7 @@ import { getUserId } from "../../../common/auth/session.js";
 import {
   getBillingAccountAccess,
   replyForAccessError,
-} from "../../subscriptions/index.js";
+} from "../../billing-accounts/index.js";
 import type { RazorpayGateway } from "../../../infrastructure/payments/razorpay.js";
 import {
   capturedWebhookSchema,
@@ -16,6 +16,7 @@ import {
   processCapturedWebhook,
 } from "../services/payment.service.js";
 import type { CapturedPayment } from "../types/payment.types.js";
+import { invalidRequest } from "../../../common/http/invalid-request.js";
 
 const getSingleHeader = (
   request: FastifyRequest,
@@ -24,9 +25,6 @@ const getSingleHeader = (
   const value = request.headers[name];
   return Array.isArray(value) ? value[0] : value;
 };
-
-const invalidRequest = (reply: FastifyReply, issues: unknown[]) =>
-  reply.code(400).send({ error: "invalid_request", issues });
 
 export const createPaymentControllers = (gateway: RazorpayGateway) => ({
   checkout: async (request: FastifyRequest, reply: FastifyReply) => {

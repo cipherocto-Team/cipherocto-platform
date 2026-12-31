@@ -1,12 +1,6 @@
 import type { UpdatePlanInput } from "../schemas/plan.schema.js";
 import type { PlanStatus } from "../types/plan.types.js";
 
-export const isUniqueConstraintError = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  error.code === "P2002";
-
 export const getPlanUpdateConflict = (
   currentStatus: PlanStatus,
   input: UpdatePlanInput,

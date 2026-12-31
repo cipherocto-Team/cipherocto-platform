@@ -1,6 +1,9 @@
 import {
+  deleteMembership,
   findActorMembership,
+  findMembershipRole,
   findOrganizationMembers,
+  updateMembershipRole,
   withMembershipTransaction,
 } from "../repositories/membership.repository.js";
 import {
@@ -11,6 +14,7 @@ import type {
   MembershipRemovalResult,
   MembershipRoleChangeResult,
 } from "../types/membership.types.js";
+import { paginate } from "../../../common/pagination/paginate.js";
 
 export const listMembersForUser = async (
   organizationId: string,
@@ -31,23 +35,21 @@ export const listMembersForUser = async (
     cursor,
     pageSize,
   );
-  const hasMore = memberships.length > pageSize;
-  const pageMemberships = memberships.slice(0, pageSize);
+  const { items, pagination } = paginate(
+    memberships,
+    pageSize,
+    (membership) => membership.user.id,
+  );
   return {
     kind: "listed" as const,
-    members: pageMemberships.map(({ role, createdAt, user }) => ({
+    members: items.map(({ role, createdAt, user }) => ({
       userId: user.id,
       name: user.name,
       email: user.email,
       role,
       joinedAt: createdAt,
     })),
-    pagination: {
-      pageSize,
-      nextCursor: hasMore
-        ? pageMemberships[pageMemberships.length - 1]?.user.id
-        : null,
-    },
+    pagination,
   };
 };
 
@@ -58,13 +60,11 @@ export const changeMemberRole = async (
   role: "ADMIN" | "MEMBER",
 ): Promise<MembershipRoleChangeResult> =>
   withMembershipTransaction(async (transaction) => {
-    const actorMembership =
-      await transaction.organizationMembership.findUnique({
-        where: {
-          organizationId_userId: { organizationId, userId: actorUserId },
-        },
-        select: { role: true },
-      });
+    const actorMembership = await findMembershipRole(
+      transaction,
+      organizationId,
+      actorUserId,
+    );
     if (!actorMembership) {
       return { kind: "error", error: "organization_not_found" };
     }
@@ -72,11 +72,11 @@ export const changeMemberRole = async (
       return { kind: "error", error: "forbidden" };
     }
 
-    const targetMembership =
-      await transaction.organizationMembership.findUnique({
-        where: { organizationId_userId: { organizationId, userId } },
-        select: { role: true },
-      });
+    const targetMembership = await findMembershipRole(
+      transaction,
+      organizationId,
+      userId,
+    );
     if (!targetMembership) {
       return { kind: "error", error: "member_not_found" };
     }
@@ -84,14 +84,13 @@ export const changeMemberRole = async (
       return { kind: "error", error: "owner_role_protected" };
     }
 
-    const updated = await transaction.organizationMembership.updateMany({
-      where: {
-        organizationId,
-        userId,
-        role: targetMembership.role,
-      },
-      data: { role },
-    });
+    const updated = await updateMembershipRole(
+      transaction,
+      organizationId,
+      userId,
+      targetMembership.role,
+      role,
+    );
 
     return updated.count === 1
       ? { kind: "updated" }
@@ -104,22 +103,20 @@ export const removeMember = async (
   userId: string,
 ): Promise<MembershipRemovalResult> =>
   withMembershipTransaction(async (transaction) => {
-    const actorMembership =
-      await transaction.organizationMembership.findUnique({
-        where: {
-          organizationId_userId: { organizationId, userId: actorUserId },
-        },
-        select: { role: true },
-      });
+    const actorMembership = await findMembershipRole(
+      transaction,
+      organizationId,
+      actorUserId,
+    );
     if (!actorMembership) {
       return { kind: "error", error: "organization_not_found" };
     }
 
-    const targetMembership =
-      await transaction.organizationMembership.findUnique({
-        where: { organizationId_userId: { organizationId, userId } },
-        select: { role: true },
-      });
+    const targetMembership = await findMembershipRole(
+      transaction,
+      organizationId,
+      userId,
+    );
     if (!targetMembership) {
       return { kind: "error", error: "member_not_found" };
     }
@@ -133,13 +130,12 @@ export const removeMember = async (
       return { kind: "error", error };
     }
 
-    const deleted = await transaction.organizationMembership.deleteMany({
-      where: {
-        organizationId,
-        userId,
-        role: targetMembership.role,
-      },
-    });
+    const deleted = await deleteMembership(
+      transaction,
+      organizationId,
+      userId,
+      targetMembership.role,
+    );
 
     return deleted.count === 1
       ? { kind: "removed" }

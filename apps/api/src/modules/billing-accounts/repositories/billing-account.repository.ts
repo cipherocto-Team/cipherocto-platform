@@ -8,6 +8,12 @@ const billingAccountSelect = {
   updatedAt: true,
 } as const;
 
+export const findBillingAccount = (billingAccountId: string) =>
+  prisma.billingAccount.findUnique({
+    where: { id: billingAccountId },
+    select: { id: true, type: true, userId: true, organizationId: true },
+  });
+
 export const findPersonalBillingAccount = (
   userId: string,
 ): Promise<BillingAccountSummary | null> =>
