@@ -65,6 +65,18 @@ describe("subscription API", () => {
     await prisma.entitlement.deleteMany({
       where: { subscriptionId: { in: subscriptionIds } },
     });
+    const billingAccounts = await prisma.billingAccount.findMany({
+      where: {
+        OR: [
+          { userId: { in: userIds } },
+          { organizationId: { in: organizationIds } },
+        ],
+      },
+      select: { id: true },
+    });
+    await prisma.usageRecord.deleteMany({
+      where: { billingAccountId: { in: billingAccounts.map(({ id }) => id) } },
+    });
     const paymentTransactions = await prisma.paymentTransaction.findMany({
       where: { subscriptionId: { in: subscriptionIds } },
       select: { id: true },
@@ -722,6 +734,224 @@ describe("subscription API", () => {
       select: { status: true },
     });
     expect(stillPending.status).toBe("PENDING");
+  });
+
+  it("meters usage idempotently and enforces subscription-period limits", async () => {
+    const owner = await signInUser();
+    platformAdminEmails.add(owner.email);
+    const stranger = await signInUser();
+
+    const accountResponse = await app.inject({
+      method: "PUT",
+      url: "/api/v1/users/me/billing-account",
+      headers: { cookie: owner.cookie },
+    });
+    const billingAccountId = accountResponse.json().billingAccount.id as string;
+    const product = await createProduct(owner.cookie);
+    const planId = await createPlan(owner.cookie, product.id, "metered");
+    const featureResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/admin/products/${product.id}/features`,
+      headers: { cookie: owner.cookie },
+      payload: {
+        key: "api-requests",
+        name: "API requests",
+        type: "LIMIT",
+      },
+    });
+    const featureId = featureResponse.json().feature.id as string;
+    const booleanFeatureResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/admin/products/${product.id}/features`,
+      headers: { cookie: owner.cookie },
+      payload: {
+        key: "premium-reports",
+        name: "Premium reports",
+        type: "BOOLEAN",
+      },
+    });
+    expect(booleanFeatureResponse.statusCode).toBe(201);
+
+    const mappingResponse = await app.inject({
+      method: "PUT",
+      url: `/api/v1/admin/products/${product.id}/plans/${planId}/features/${featureId}`,
+      headers: { cookie: owner.cookie },
+      payload: { limitValue: 5 },
+    });
+    expect(mappingResponse.statusCode).toBe(200);
+
+    const subscriptionUrl = `/api/v1/billing-accounts/${billingAccountId}/subscriptions`;
+    const subscriptionResponse = await app.inject({
+      method: "POST",
+      url: subscriptionUrl,
+      headers: {
+        cookie: owner.cookie,
+        "idempotency-key": randomUUID(),
+      },
+      payload: { planId },
+    });
+    const subscriptionId = subscriptionResponse.json().subscription.id as string;
+    const checkoutResponse = await app.inject({
+      method: "POST",
+      url: `${subscriptionUrl}/${subscriptionId}/checkout`,
+      headers: { cookie: owner.cookie },
+      payload: {},
+    });
+    const checkout = checkoutResponse.json().checkout as {
+      orderId: string;
+      amount: number;
+      currency: string;
+    };
+    const eventId = `evt_${randomUUID()}`;
+    webhookEventIds.push(eventId);
+    const webhookBody = JSON.stringify({
+      event: "payment.captured",
+      payload: {
+        payment: {
+          entity: {
+            id: `pay_${randomUUID()}`,
+            order_id: checkout.orderId,
+            amount: checkout.amount,
+            currency: checkout.currency,
+            status: "captured",
+            captured: true,
+          },
+        },
+      },
+    });
+    const webhookResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/payments/razorpay/webhook",
+      headers: {
+        "content-type": "application/json",
+        "x-razorpay-event-id": eventId,
+        "x-razorpay-signature": createHmac("sha256", "test-webhook-secret")
+          .update(webhookBody)
+          .digest("hex"),
+      },
+      payload: webhookBody,
+    });
+    expect(webhookResponse.statusCode).toBe(200);
+
+    const usageUrl = `/api/v1/billing-accounts/${billingAccountId}/usage`;
+    const query = `?productKey=${product.key}&featureKey=api-requests`;
+    const unauthenticated = await app.inject({
+      method: "GET",
+      url: usageUrl + query,
+    });
+    expect(unauthenticated.statusCode).toBe(401);
+    const inaccessible = await app.inject({
+      method: "GET",
+      url: usageUrl + query,
+      headers: { cookie: stranger.cookie },
+    });
+    expect(inaccessible.statusCode).toBe(404);
+
+    const firstKey = randomUUID();
+    const firstUsage = await app.inject({
+      method: "POST",
+      url: usageUrl,
+      headers: { cookie: owner.cookie, "idempotency-key": firstKey },
+      payload: { productKey: product.key, featureKey: "api-requests", quantity: 1 },
+    });
+    expect(firstUsage.statusCode).toBe(201);
+    const repeatedUsage = await app.inject({
+      method: "POST",
+      url: usageUrl,
+      headers: { cookie: owner.cookie, "idempotency-key": firstKey },
+      payload: { productKey: product.key, featureKey: "api-requests", quantity: 1 },
+    });
+    expect(repeatedUsage.statusCode).toBe(200);
+    expect(repeatedUsage.json().usage.id).toBe(firstUsage.json().usage.id);
+
+    const reusedKey = await app.inject({
+      method: "POST",
+      url: usageUrl,
+      headers: { cookie: owner.cookie, "idempotency-key": firstKey },
+      payload: { productKey: product.key, featureKey: "api-requests", quantity: 2 },
+    });
+    expect(reusedKey.statusCode).toBe(409);
+
+    const concurrentRequests = await Promise.all(
+      [randomUUID(), randomUUID()].map((idempotencyKey) =>
+        app.inject({
+          method: "POST",
+          url: usageUrl,
+          headers: {
+            cookie: owner.cookie,
+            "idempotency-key": idempotencyKey,
+          },
+          payload: {
+            productKey: product.key,
+            featureKey: "api-requests",
+            quantity: 3,
+          },
+        }),
+      ),
+    );
+    expect(concurrentRequests.map(({ statusCode }) => statusCode).sort()).toEqual([
+      201, 409,
+    ]);
+
+    const currentUsage = await app.inject({
+      method: "GET",
+      url: usageUrl + query,
+      headers: { cookie: owner.cookie },
+    });
+    expect(currentUsage.json()).toMatchObject({
+      used: 4,
+      limit: 5,
+      remaining: 1,
+    });
+
+    const finalAllowedUsage = await app.inject({
+      method: "POST",
+      url: usageUrl,
+      headers: { cookie: owner.cookie, "idempotency-key": randomUUID() },
+      payload: { productKey: product.key, featureKey: "api-requests", quantity: 1 },
+    });
+    expect(finalAllowedUsage.statusCode).toBe(201);
+    const overLimit = await app.inject({
+      method: "POST",
+      url: usageUrl,
+      headers: { cookie: owner.cookie, "idempotency-key": randomUUID() },
+      payload: { productKey: product.key, featureKey: "api-requests", quantity: 1 },
+    });
+    expect(overLimit.statusCode).toBe(409);
+    expect(overLimit.json()).toMatchObject({
+      error: "usage_limit_exceeded",
+      used: 5,
+      limit: 5,
+    });
+
+    const booleanUsage = await app.inject({
+      method: "POST",
+      url: usageUrl,
+      headers: { cookie: owner.cookie, "idempotency-key": randomUUID() },
+      payload: {
+        productKey: product.key,
+        featureKey: "premium-reports",
+        quantity: 1,
+      },
+    });
+    expect(booleanUsage.statusCode).toBe(409);
+    expect(booleanUsage.json()).toMatchObject({ error: "feature_not_metered" });
+
+    const expiredPeriodEnd = new Date(Date.now() - 1_000);
+    await prisma.subscription.update({
+      where: { id: subscriptionId },
+      data: {
+        currentPeriodStartsAt: new Date(expiredPeriodEnd.getTime() - 86_400_000),
+        currentPeriodEndsAt: expiredPeriodEnd,
+      },
+    });
+    const expiredUsage = await app.inject({
+      method: "GET",
+      url: usageUrl + query,
+      headers: { cookie: owner.cookie },
+    });
+    expect(expiredUsage.statusCode).toBe(403);
+    expect(expiredUsage.json()).toMatchObject({ error: "entitlement_not_active" });
   });
 
   it("allows organization owners to manage subscriptions and admins to read them", async () => {

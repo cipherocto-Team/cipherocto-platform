@@ -190,6 +190,7 @@ model BillingAccount {
   user           User?              @relation("PersonalBillingAccount", fields: [userId], references: [id], onDelete: Restrict)
   organization   Organization?      @relation("OrganizationBillingAccount", fields: [organizationId], references: [id], onDelete: Restrict)
   subscriptions  Subscription[]
+  usageRecords   UsageRecord[]
 
   @@map("billing_accounts")
 }
@@ -332,6 +333,7 @@ model Feature {
   product      Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
   plans        PlanFeature[]
   entitlements Entitlement[]
+  usageRecords UsageRecord[]
 
   @@unique([productId, key])
   @@map("features")
@@ -365,6 +367,23 @@ model Entitlement {
   @@unique([subscriptionId, featureId])
   @@index([featureId, startsAt, expiresAt])
   @@map("entitlements")
+}
+
+model UsageRecord {
+  id               String         @id @default(uuid()) @db.Uuid
+  billingAccountId String         @db.Uuid
+  featureId        String         @db.Uuid
+  quantity         Int
+  periodStartsAt   DateTime       @db.Timestamptz(3)
+  periodEndsAt     DateTime       @db.Timestamptz(3)
+  idempotencyKey   String         @db.VarChar(128)
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  billingAccount   BillingAccount @relation(fields: [billingAccountId], references: [id], onDelete: Restrict)
+  feature          Feature        @relation(fields: [featureId], references: [id], onDelete: Restrict)
+
+  @@unique([billingAccountId, idempotencyKey])
+  @@index([billingAccountId, featureId, periodStartsAt, periodEndsAt])
+  @@map("usage_records")
 }
 
 model Application {

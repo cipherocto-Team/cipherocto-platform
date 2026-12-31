@@ -45,6 +45,8 @@ Each subscription has at most one `PaymentTransaction`, with unique provider ord
 
 `Feature` is a product-scoped capability with a stable key and either boolean or numeric-limit semantics. `PlanFeature` assigns a limit to a plan; a null limit means unlimited for a limit feature, while boolean features must use a null limit. On verified payment capture, the API snapshots the plan mappings into `Entitlement` rows tied to that subscription and billing period. The account entitlement API ignores pending, inactive, not-yet-started, and expired subscriptions and entitlement periods. If multiple active subscriptions provide the same feature, boolean access is combined with OR and the highest numeric limit wins; an unlimited grant takes precedence. Editing plan mappings affects future activations only and does not rewrite existing snapshots. Usage counting, trial entitlements, and administrative grants are deferred.
 
+`UsageRecord` stores positive integer usage against a billing account, limit feature, and entitlement-period window. The account-scoped idempotency key prevents duplicate increments; a unique constraint enforces this across concurrent requests. Meter writes lock the billing-account row before checking the period aggregate and inserting, so concurrent increments cannot exceed a finite effective limit. Records are append-only through the API. Usage reads and writes require billing-account read access, and metering is rejected for boolean features or when there is no active entitlement.
+
 ## Relational and operational rules
 
 - Use UUID primary keys and explicit foreign keys.

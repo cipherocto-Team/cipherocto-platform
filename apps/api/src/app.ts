@@ -10,6 +10,7 @@ import { registerProfileRoutes } from "./profiles.js";
 import { registerProductRoutes } from "./products.js";
 import { createRazorpayGateway, type RazorpayGateway } from "./razorpay.js";
 import { registerSubscriptionRoutes } from "./subscriptions.js";
+import { registerUsageRoutes } from "./usage.js";
 
 export const buildApp = (options: {
   platformAdminEmails?: ReadonlySet<string>;
@@ -34,6 +35,7 @@ export const buildApp = (options: {
   registerProductRoutes(app, platformAdminEmails);
   registerEntitlementRoutes(app, platformAdminEmails);
   registerSubscriptionRoutes(app);
+  registerUsageRoutes(app);
   const razorpayGateway =
     options.razorpayGateway ??
     createRazorpayGateway({
