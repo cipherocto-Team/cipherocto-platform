@@ -259,7 +259,7 @@ model Subscription {
   billingAccount        BillingAccount      @relation(fields: [billingAccountId], references: [id], onDelete: Restrict)
   plan                  Plan                @relation(fields: [planId], references: [id], onDelete: Restrict)
   requestedBy           User                @relation("SubscriptionRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
-  paymentTransaction    PaymentTransaction?
+  paymentTransactions   PaymentTransaction[]
   entitlements          Entitlement[]
 
   @@unique([billingAccountId, idempotencyKey])
@@ -283,7 +283,7 @@ enum PaymentTransactionStatus {
 
 model PaymentTransaction {
   id                String                   @id @default(uuid()) @db.Uuid
-  subscriptionId    String                   @unique @db.Uuid
+  subscriptionId    String                   @db.Uuid
   provider          PaymentProvider
   receipt           String                   @unique @db.VarChar(40)
   providerOrderId   String                   @unique @db.VarChar(64)
@@ -297,6 +297,7 @@ model PaymentTransaction {
   subscription      Subscription             @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
   webhookEvents     PaymentWebhookEvent[]
 
+  @@index([subscriptionId, createdAt])
   @@map("payment_transactions")
 }
 
@@ -364,7 +365,8 @@ model Entitlement {
   subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
   feature        Feature      @relation(fields: [featureId], references: [id], onDelete: Restrict)
 
-  @@unique([subscriptionId, featureId])
+  // One grant per feature for each paid period.
+  @@unique([subscriptionId, featureId, startsAt])
   @@index([featureId, startsAt, expiresAt])
   @@map("entitlements")
 }

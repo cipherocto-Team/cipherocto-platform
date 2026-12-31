@@ -1,4 +1,7 @@
+import { randomUUID } from "node:crypto";
 import type { FastifyRequest } from "fastify";
+import { paginate } from "../../../common/pagination/paginate.js";
+import type { PaymentListQuery } from "../schemas/payment.schema.js";
 import { prisma } from "../../../infrastructure/database/prisma.js";
 import {
   RazorpayApiError,
@@ -6,7 +9,8 @@ import {
 } from "../../../infrastructure/payments/razorpay.js";
 import {
   findPaymentByProviderOrder,
-  findPaymentBySubscription,
+  findBillingAccountPayments,
+  findOpenPayment,
   findPlanFeatures,
   findSubscriptionForCheckout,
   findSubscriptionForWebhook,
@@ -25,7 +29,10 @@ import type { CapturedPayment } from "../types/payment.types.js";
 import { isUniqueConstraintError } from "../../../common/errors/unique-constraint.js";
 import { recordAuditLog } from "../../audit-logs/index.js";
 
-export const createCheckout = async (
+type OrderPurpose = "initial" | "renewal";
+
+export const createPaymentOrder = async (
+  purpose: OrderPurpose,
   request: FastifyRequest,
   actorUserId: string,
   access: { billingAccountId: string; organizationId: string | null },
@@ -52,14 +59,37 @@ export const createCheckout = async (
         if (!subscription) {
           return { kind: "not_found" as const };
         }
-        if (subscription.status !== "PENDING") {
-          return { kind: "not_pending" as const };
+        if (purpose === "initial") {
+          if (subscription.status !== "PENDING") {
+            return { kind: "not_pending" as const };
+          }
+        } else {
+          if (
+            subscription.status === "PENDING" ||
+            subscription.status === "CANCELED"
+          ) {
+            return { kind: "not_renewable" as const };
+          }
+          if (
+            subscription.plan.status !== "ACTIVE" ||
+            subscription.plan.product.status !== "ACTIVE"
+          ) {
+            return { kind: "plan_not_available" as const };
+          }
+          // At most one period can be paid in advance.
+          if (
+            subscription.currentPeriodEndsAt &&
+            subscription.currentPeriodEndsAt >
+              periodEnd(new Date(), subscription.billingInterval)
+          ) {
+            return { kind: "already_renewed" as const };
+          }
         }
         if (subscription.amountMinor <= 0) {
           return { kind: "unsupported_free_plan" as const };
         }
 
-        const existing = await findPaymentBySubscription(
+        const existing = await findOpenPayment(
           transaction,
           subscription.id,
         );
@@ -67,7 +97,11 @@ export const createCheckout = async (
           return { kind: "existing" as const, payment: existing };
         }
 
-        const receipt = `sub_${subscription.id.replaceAll("-", "")}`;
+        // Receipts are unique and at most 40 characters.
+        const receipt =
+          purpose === "initial"
+            ? `sub_${subscription.id.replaceAll("-", "")}`
+            : `ren_${randomUUID().replaceAll("-", "")}`;
         const order = await gateway.createOrder({
           amount: subscription.amountMinor,
           currency: subscription.currencyCode,
@@ -153,15 +187,49 @@ export const processCapturedWebhook = async (
         transaction,
         paymentTransaction.subscriptionId,
       );
-      if (
-        !subscription ||
-        subscription.status !== "PENDING" ||
-        paymentTransaction.status !== "CREATED"
-      ) {
+      if (!subscription) {
         return "not_activatable" as const;
       }
 
-      const startsAt = new Date();
+      const now = new Date();
+      const claimed = await markPaymentCaptured(
+        transaction,
+        paymentTransaction.id,
+        capturedPayment.id,
+        now,
+      );
+      if (claimed.count !== 1) {
+        return "not_activatable" as const;
+      }
+
+      const auditEntry = {
+        actorUserId: null,
+        organizationId: subscription.billingAccount.organizationId,
+        targetType: "subscription",
+        targetId: paymentTransaction.subscriptionId,
+        metadata: {
+          amountMinor: paymentTransaction.amountMinor,
+          currencyCode: paymentTransaction.currencyCode,
+        },
+      };
+      // The money arrived, so it is recorded for a refund, without access.
+      if (subscription.status === "CANCELED") {
+        await recordAuditLog(transaction, {
+          ...auditEntry,
+          action: "payment.captured_after_cancel",
+        });
+        return "not_activatable" as const;
+      }
+
+      const isRenewal = subscription.status !== "PENDING";
+      // Renewing early adds a period after the one already paid for.
+      const paidThrough =
+        isRenewal &&
+        subscription.currentPeriodEndsAt &&
+        subscription.currentPeriodEndsAt > now
+          ? subscription.currentPeriodEndsAt
+          : null;
+      const startsAt = paidThrough ?? now;
       const endsAt = periodEnd(startsAt, subscription.billingInterval);
       const planFeatures = await findPlanFeatures(
         transaction,
@@ -176,28 +244,15 @@ export const processCapturedWebhook = async (
           endsAt,
         );
       }
-      await markPaymentCaptured(
-        transaction,
-        paymentTransaction.id,
-        capturedPayment.id,
-        startsAt,
-      );
       await activateSubscription(
         transaction,
         paymentTransaction.subscriptionId,
-        startsAt,
+        (paidThrough && subscription.currentPeriodStartsAt) || startsAt,
         endsAt,
       );
       await recordAuditLog(transaction, {
-        actorUserId: null,
-        organizationId: subscription.billingAccount.organizationId,
-        action: "subscription.activated",
-        targetType: "subscription",
-        targetId: paymentTransaction.subscriptionId,
-        metadata: {
-          amountMinor: paymentTransaction.amountMinor,
-          currencyCode: paymentTransaction.currencyCode,
-        },
+        ...auditEntry,
+        action: isRenewal ? "subscription.renewed" : "subscription.activated",
       });
       return "captured" as const;
     });
@@ -212,4 +267,21 @@ export const processCapturedWebhook = async (
     }
     throw error;
   }
+};
+
+export const listBillingAccountPayments = async (
+  billingAccountId: string,
+  query: PaymentListQuery,
+) => {
+  const payments = await findBillingAccountPayments(
+    billingAccountId,
+    query.cursor,
+    query.pageSize + 1,
+  );
+  const { items, pagination } = paginate(
+    payments,
+    query.pageSize,
+    (payment) => payment.id,
+  );
+  return { payments: items, pagination };
 };

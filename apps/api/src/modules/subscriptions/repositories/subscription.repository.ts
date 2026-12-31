@@ -111,7 +111,7 @@ export const findSubscriptionPayment = (
   transaction: Prisma.TransactionClient,
   subscriptionId: string,
 ) =>
-  transaction.paymentTransaction.findUnique({
+  transaction.paymentTransaction.findFirst({
     where: { subscriptionId },
     select: { id: true },
   });

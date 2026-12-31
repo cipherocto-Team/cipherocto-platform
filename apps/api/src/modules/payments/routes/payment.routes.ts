@@ -18,6 +18,14 @@ export const registerPaymentRoutes = async (
     controllers.checkout,
   );
   app.post(
+    "/api/v1/billing-accounts/:billingAccountId/subscriptions/:subscriptionId/renew",
+    controllers.renew,
+  );
+  app.get(
+    "/api/v1/billing-accounts/:billingAccountId/payments",
+    controllers.listPayments,
+  );
+  app.post(
     "/api/v1/payments/razorpay/webhook",
     { config: { rawBody: true } },
     controllers.webhook,

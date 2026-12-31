@@ -37,13 +37,21 @@ export const findSubscriptionForCheckout = (
       amountMinor: true,
       currencyCode: true,
       status: true,
+      billingInterval: true,
+      currentPeriodEndsAt: true,
+      plan: {
+        select: { status: true, product: { select: { status: true } } },
+      },
     },
   });
 
-export const findPaymentBySubscription = (
+export const findOpenPayment = (
   transaction: Prisma.TransactionClient,
   subscriptionId: string,
-) => transaction.paymentTransaction.findUnique({ where: { subscriptionId } });
+) =>
+  transaction.paymentTransaction.findFirst({
+    where: { subscriptionId, status: "CREATED" },
+  });
 
 export const createPaymentTransaction = (
   transaction: Prisma.TransactionClient,
@@ -89,7 +97,6 @@ export const findPaymentByProviderOrder = (
       subscriptionId: true,
       amountMinor: true,
       currencyCode: true,
-      status: true,
     },
   });
 
@@ -118,6 +125,8 @@ export const findSubscriptionForWebhook = (
       status: true,
       billingInterval: true,
       planId: true,
+      currentPeriodStartsAt: true,
+      currentPeriodEndsAt: true,
       billingAccount: { select: { organizationId: true } },
     },
   });
@@ -165,8 +174,9 @@ export const markPaymentCaptured = (
   providerPaymentId: string,
   capturedAt: Date,
 ) =>
-  transaction.paymentTransaction.update({
-    where: { id: paymentTransactionId },
+  // Matches nothing if another delivery already captured this payment.
+  transaction.paymentTransaction.updateMany({
+    where: { id: paymentTransactionId, status: "CREATED" },
     data: { providerPaymentId, status: "CAPTURED", capturedAt },
   });
 
@@ -179,4 +189,29 @@ export const activateSubscription = (
   transaction.subscription.update({
     where: { id: subscriptionId },
     data: { status: "ACTIVE", currentPeriodStartsAt, currentPeriodEndsAt },
+  });
+
+export const findBillingAccountPayments = (
+  billingAccountId: string,
+  cursor: string | undefined,
+  take: number,
+) =>
+  prisma.paymentTransaction.findMany({
+    where: { subscription: { billingAccountId } },
+    select: {
+      id: true,
+      subscriptionId: true,
+      receipt: true,
+      providerOrderId: true,
+      providerPaymentId: true,
+      amountMinor: true,
+      currencyCode: true,
+      status: true,
+      capturedAt: true,
+      createdAt: true,
+      subscription: { select: { plan: { select: { key: true, name: true } } } },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    take,
   });

@@ -5,6 +5,19 @@ export const checkoutParamsSchema = z.object({
   subscriptionId: z.string().uuid(),
 });
 
+export const billingAccountParamsSchema = z.object({
+  billingAccountId: z.string().uuid(),
+});
+
+export const paymentListQuerySchema = z
+  .object({
+    cursor: z.string().uuid().optional(),
+    pageSize: z.coerce.number().int().min(1).max(100).default(50),
+  })
+  .strict();
+
+export type PaymentListQuery = z.infer<typeof paymentListQuerySchema>;
+
 export const emptyBodySchema = z.object({}).strict();
 
 export const webhookEnvelopeSchema = z.object({

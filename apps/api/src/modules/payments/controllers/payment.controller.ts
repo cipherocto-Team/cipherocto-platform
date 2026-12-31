@@ -7,12 +7,15 @@ import {
 import type { RazorpayGateway } from "../../../infrastructure/payments/razorpay.js";
 import {
   capturedWebhookSchema,
+  billingAccountParamsSchema,
   checkoutParamsSchema,
+  paymentListQuerySchema,
   emptyBodySchema,
   webhookEnvelopeSchema,
 } from "../schemas/payment.schema.js";
 import {
-  createCheckout,
+  createPaymentOrder,
+  listBillingAccountPayments,
   processCapturedWebhook,
 } from "../services/payment.service.js";
 import type { CapturedPayment } from "../types/payment.types.js";
@@ -26,8 +29,11 @@ const getSingleHeader = (
   return Array.isArray(value) ? value[0] : value;
 };
 
-export const createPaymentControllers = (gateway: RazorpayGateway) => ({
-  checkout: async (request: FastifyRequest, reply: FastifyReply) => {
+export const createPaymentControllers = (gateway: RazorpayGateway) => {
+  const orderHandler = (purpose: "initial" | "renewal") => async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ) => {
     const userId = await getUserId(request);
     if (!userId) {
       return reply.code(401).send({ error: "unauthorized" });
@@ -49,7 +55,8 @@ export const createPaymentControllers = (gateway: RazorpayGateway) => ({
       return replyForAccessError(reply, access);
     }
 
-    const result = await createCheckout(
+    const result = await createPaymentOrder(
+      purpose,
       request,
       userId,
       access,
@@ -68,6 +75,17 @@ export const createPaymentControllers = (gateway: RazorpayGateway) => ({
     if (result.kind === "not_pending") {
       return reply.code(409).send({ error: "subscription_not_pending" });
     }
+    if (
+      result.kind === "not_renewable" ||
+      result.kind === "plan_not_available" ||
+      result.kind === "already_renewed"
+    ) {
+      const error =
+        result.kind === "not_renewable"
+          ? "subscription_not_renewable"
+          : result.kind;
+      return reply.code(409).send({ error });
+    }
     if (result.kind === "unsupported_free_plan") {
       return reply.code(409).send({ error: "free_plan_not_supported" });
     }
@@ -80,65 +98,94 @@ export const createPaymentControllers = (gateway: RazorpayGateway) => ({
         receipt: result.payment.receipt,
       },
     });
-  },
+  };
 
-  webhook: async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!gateway.webhookConfigured) {
-      return reply.code(503).send({ error: "payment_provider_unavailable" });
-    }
-    const rawBodyValue = request.rawBody;
-    const signature = getSingleHeader(request, "x-razorpay-signature");
-    const providerEventId = getSingleHeader(request, "x-razorpay-event-id");
-    if (
-      !Buffer.isBuffer(rawBodyValue) ||
-      !signature ||
-      !providerEventId ||
-      providerEventId.length > 128
-    ) {
-      return reply.code(400).send({ error: "invalid_webhook" });
-    }
-    if (!gateway.verifyWebhookSignature(rawBodyValue, signature)) {
-      return reply.code(400).send({ error: "invalid_webhook_signature" });
-    }
+  return {
+    checkout: orderHandler("initial"),
+    renew: orderHandler("renewal"),
 
-    const envelope = webhookEnvelopeSchema.safeParse(request.body);
-    if (!envelope.success) {
-      return reply.code(400).send({ error: "invalid_webhook" });
-    }
-    const payment =
-      envelope.data.event === "payment.captured"
-        ? capturedWebhookSchema.safeParse(request.body)
-        : null;
-    if (payment && !payment.success) {
-      return reply.code(400).send({ error: "invalid_webhook" });
-    }
-
-    const capturedPayment: CapturedPayment | null =
-      payment?.success
-        ? payment.data.payload.payment.entity
-        : null;
-    const processed = await processCapturedWebhook(
-      providerEventId,
-      envelope.data.event,
-      capturedPayment,
-    );
-    if (
-      processed.result === "unmatched" ||
-      processed.result === "mismatch"
-    ) {
-      request.log.warn(
-        { providerEventId, eventType: envelope.data.event, result: processed.result },
-        "Razorpay webhook was recorded without activating a subscription",
+    listPayments: async (request: FastifyRequest, reply: FastifyReply) => {
+      const userId = await getUserId(request);
+      if (!userId) {
+        return reply.code(401).send({ error: "unauthorized" });
+      }
+      const parsedParams = billingAccountParamsSchema.safeParse(request.params);
+      const parsedQuery = paymentListQuerySchema.safeParse(request.query);
+      if (!parsedParams.success || !parsedQuery.success) {
+        return invalidRequest(reply, [
+          ...(parsedParams.success ? [] : parsedParams.error.issues),
+          ...(parsedQuery.success ? [] : parsedQuery.error.issues),
+        ]);
+      }
+      const access = await getBillingAccountAccess(
+        userId,
+        parsedParams.data.billingAccountId,
+        "read",
       );
-    } else if (processed.result === "not_activatable") {
-      request.log.error(
-        { providerEventId },
-        "Captured Razorpay payment could not activate its subscription",
+      if (!("billingAccountId" in access)) {
+        return replyForAccessError(reply, access);
+      }
+      return listBillingAccountPayments(access.billingAccountId, parsedQuery.data);
+    },
+
+    webhook: async (request: FastifyRequest, reply: FastifyReply) => {
+      if (!gateway.webhookConfigured) {
+        return reply.code(503).send({ error: "payment_provider_unavailable" });
+      }
+      const rawBodyValue = request.rawBody;
+      const signature = getSingleHeader(request, "x-razorpay-signature");
+      const providerEventId = getSingleHeader(request, "x-razorpay-event-id");
+      if (
+        !Buffer.isBuffer(rawBodyValue) ||
+        !signature ||
+        !providerEventId ||
+        providerEventId.length > 128
+      ) {
+        return reply.code(400).send({ error: "invalid_webhook" });
+      }
+      if (!gateway.verifyWebhookSignature(rawBodyValue, signature)) {
+        return reply.code(400).send({ error: "invalid_webhook_signature" });
+      }
+
+      const envelope = webhookEnvelopeSchema.safeParse(request.body);
+      if (!envelope.success) {
+        return reply.code(400).send({ error: "invalid_webhook" });
+      }
+      const payment =
+        envelope.data.event === "payment.captured"
+          ? capturedWebhookSchema.safeParse(request.body)
+          : null;
+      if (payment && !payment.success) {
+        return reply.code(400).send({ error: "invalid_webhook" });
+      }
+
+      const capturedPayment: CapturedPayment | null =
+        payment?.success
+          ? payment.data.payload.payment.entity
+          : null;
+      const processed = await processCapturedWebhook(
+        providerEventId,
+        envelope.data.event,
+        capturedPayment,
       );
-    }
-    return {
-      received: true,
-      duplicate: processed.result === "duplicate",
-    };
-  },
-});
+      if (
+        processed.result === "unmatched" ||
+        processed.result === "mismatch"
+      ) {
+        request.log.warn(
+          { providerEventId, eventType: envelope.data.event, result: processed.result },
+          "Razorpay webhook was recorded without activating a subscription",
+        );
+      } else if (processed.result === "not_activatable") {
+        request.log.error(
+          { providerEventId },
+          "Captured Razorpay payment could not activate its subscription",
+        );
+      }
+      return {
+        received: true,
+        duplicate: processed.result === "duplicate",
+      };
+    },
+  };
+};

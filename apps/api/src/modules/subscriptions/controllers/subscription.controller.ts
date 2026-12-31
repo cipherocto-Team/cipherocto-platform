@@ -123,9 +123,6 @@ export const createSubscriptionControllers = () => ({
     if (result.kind === "payment_in_progress") {
       return reply.code(409).send({ error: "payment_in_progress" });
     }
-    if (result.kind === "subscription_not_pending") {
-      return reply.code(409).send({ error: "subscription_not_pending" });
-    }
     return { subscription: result.subscription };
   },
 });

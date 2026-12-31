@@ -736,6 +736,169 @@ describe("subscription API", () => {
     expect(stillPending.status).toBe("PENDING");
   });
 
+  it("renews paid subscriptions, lists payments, and cancels immediately", async () => {
+    const owner = await signInUser();
+    platformAdminEmails.add(owner.email);
+    const stranger = await signInUser();
+    const accountResponse = await app.inject({
+      method: "PUT",
+      url: "/api/v1/users/me/billing-account",
+      headers: { cookie: owner.cookie },
+    });
+    const billingAccountId = accountResponse.json().billingAccount.id as string;
+    const product = await createProduct(owner.cookie);
+    const planId = await createPlan(owner.cookie, product.id, "renewable");
+    const feature = await app.inject({
+      method: "POST",
+      url: `/api/v1/admin/products/${product.id}/features`,
+      headers: { cookie: owner.cookie },
+      payload: { key: "reports", name: "Reports", type: "BOOLEAN" },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/api/v1/admin/products/${product.id}/plans/${planId}/features/${feature.json().feature.id}`,
+      headers: { cookie: owner.cookie },
+      payload: { limitValue: null },
+    });
+    const baseUrl = `/api/v1/billing-accounts/${billingAccountId}`;
+    const created = await app.inject({
+      method: "POST",
+      url: `${baseUrl}/subscriptions`,
+      headers: { cookie: owner.cookie, "idempotency-key": randomUUID() },
+      payload: { planId },
+    });
+    const subscriptionId = created.json().subscription.id as string;
+    const post = (action: "checkout" | "renew" | "cancel") =>
+      app.inject({
+        method: "POST",
+        url: `${baseUrl}/subscriptions/${subscriptionId}/${action}`,
+        headers: { cookie: owner.cookie },
+      });
+    const capture = async (orderId: string) => {
+      const eventId = `evt_${randomUUID()}`;
+      webhookEventIds.push(eventId);
+      const rawBody = JSON.stringify({
+        event: "payment.captured",
+        payload: {
+          payment: {
+            entity: {
+              id: `pay_${randomUUID()}`,
+              order_id: orderId,
+              amount: 1299,
+              currency: "USD",
+              status: "captured",
+              captured: true,
+            },
+          },
+        },
+      });
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/v1/payments/razorpay/webhook",
+        headers: {
+          "content-type": "application/json",
+          "x-razorpay-event-id": eventId,
+          "x-razorpay-signature": createHmac("sha256", "test-webhook-secret")
+            .update(rawBody)
+            .digest("hex"),
+        },
+        payload: rawBody,
+      });
+      expect(response.statusCode).toBe(200);
+    };
+    const subscription = () =>
+      prisma.subscription.findUniqueOrThrow({ where: { id: subscriptionId } });
+    const hasAccess = async (): Promise<boolean> => {
+      const response = await app.inject({
+        method: "GET",
+        url: `${baseUrl}/entitlements?productKey=${product.key}`,
+        headers: { cookie: owner.cookie },
+      });
+      return response.json().entitlements[0].enabled as boolean;
+    };
+
+    expect((await post("renew")).json().error).toBe(
+      "subscription_not_renewable",
+    );
+    await capture((await post("checkout")).json().checkout.orderId);
+    const first = await subscription();
+
+    // Early renewal extends the paid time and keeps the current access.
+    const renewal = await post("renew");
+    expect(renewal.statusCode).toBe(201);
+    expect((await post("renew")).json().checkout).toEqual(
+      renewal.json().checkout,
+    );
+    await capture(renewal.json().checkout.orderId);
+    const renewed = await subscription();
+    expect(renewed.currentPeriodStartsAt).toEqual(first.currentPeriodStartsAt);
+    expect(renewed.currentPeriodEndsAt!.getTime()).toBeGreaterThan(
+      first.currentPeriodEndsAt!.getTime(),
+    );
+    const grants = await prisma.entitlement.findMany({
+      where: { subscriptionId },
+      orderBy: { startsAt: "asc" },
+    });
+    expect(grants).toHaveLength(2);
+    expect(grants[1]!.startsAt).toEqual(first.currentPeriodEndsAt);
+    expect(await hasAccess()).toBe(true);
+    expect((await post("renew")).json().error).toBe("already_renewed");
+
+    // Renewal after a lapse starts a new period from now.
+    const lapsedAt = new Date(Date.now() - 1_000);
+    await prisma.entitlement.deleteMany({ where: { subscriptionId } });
+    await prisma.subscription.update({
+      where: { id: subscriptionId },
+      data: {
+        currentPeriodStartsAt: new Date(lapsedAt.getTime() - 86_400_000),
+        currentPeriodEndsAt: lapsedAt,
+      },
+    });
+    expect(await hasAccess()).toBe(false);
+    await capture((await post("renew")).json().checkout.orderId);
+    expect(
+      (await subscription()).currentPeriodStartsAt!.getTime(),
+    ).toBeGreaterThan(lapsedAt.getTime());
+    expect(await hasAccess()).toBe(true);
+
+    const pending = await post("renew");
+    const canceled = await post("cancel");
+    expect(canceled.json().subscription.status).toBe("CANCELED");
+    expect(await hasAccess()).toBe(false);
+    expect((await post("renew")).json().error).toBe(
+      "subscription_not_renewable",
+    );
+
+    // A payment that lands after cancellation is recorded but grants nothing.
+    await capture(pending.json().checkout.orderId);
+    expect((await subscription()).status).toBe("CANCELED");
+    expect(await hasAccess()).toBe(false);
+
+    const history = await app.inject({
+      method: "GET",
+      url: `${baseUrl}/payments?pageSize=3`,
+      headers: { cookie: owner.cookie },
+    });
+    expect(history.json().payments).toHaveLength(3);
+    const nextPage = await app.inject({
+      method: "GET",
+      url: `${baseUrl}/payments?cursor=${history.json().pagination.nextCursor}`,
+      headers: { cookie: owner.cookie },
+    });
+    expect(nextPage.json().payments).toHaveLength(1);
+    expect(
+      [...history.json().payments, ...nextPage.json().payments].map(
+        (payment: { status: string }) => payment.status,
+      ),
+    ).toEqual(["CAPTURED", "CAPTURED", "CAPTURED", "CAPTURED"]);
+    const hidden = await app.inject({
+      method: "GET",
+      url: `${baseUrl}/payments`,
+      headers: { cookie: stranger.cookie },
+    });
+    expect(hidden.statusCode).toBe(404);
+  });
+
   it("meters usage idempotently and enforces subscription-period limits", async () => {
     const owner = await signInUser();
     platformAdminEmails.add(owner.email);

@@ -9,6 +9,8 @@ export type AuditAction =
   | "subscription.requested"
   | "subscription.canceled"
   | "subscription.activated"
+  | "subscription.renewed"
+  | "payment.captured_after_cancel"
   | "payment.order_created"
   | "product.created"
   | "product.updated"

@@ -154,12 +154,12 @@ export const cancelBillingAccountSubscription = async (
     if (current.status === "CANCELED") {
       return "canceled" as const;
     }
-    if (current.status !== "PENDING") {
-      return "not_pending" as const;
-    }
-
-    const payment = await findSubscriptionPayment(transaction, current.id);
-    if (payment) {
+    // An unpaid request with an open order cannot be canceled. A paid
+    // subscription can, and access stops immediately.
+    if (
+      current.status === "PENDING" &&
+      (await findSubscriptionPayment(transaction, current.id))
+    ) {
       return "payment_in_progress" as const;
     }
     await markSubscriptionCanceled(transaction, current.id, new Date());
@@ -169,6 +169,7 @@ export const cancelBillingAccountSubscription = async (
       action: "subscription.canceled",
       targetType: "subscription",
       targetId: current.id,
+      metadata: { from: current.status },
     });
     return "canceled" as const;
   });
@@ -178,9 +179,6 @@ export const cancelBillingAccountSubscription = async (
   }
   if (outcome === "payment_in_progress") {
     return { kind: "payment_in_progress" as const };
-  }
-  if (outcome === "not_pending") {
-    return { kind: "subscription_not_pending" as const };
   }
   return {
     kind: "canceled" as const,
