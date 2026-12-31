@@ -299,6 +299,7 @@ const registerRoutes = (
             select: {
               status: true,
               billingInterval: true,
+              planId: true,
             },
           });
           if (
@@ -310,6 +311,22 @@ const registerRoutes = (
           }
 
           const startsAt = new Date();
+          const endsAt = periodEnd(startsAt, subscription.billingInterval);
+          const planFeatures = await transaction.planFeature.findMany({
+            where: { planId: subscription.planId },
+            select: { featureId: true, limitValue: true },
+          });
+          if (planFeatures.length > 0) {
+            await transaction.entitlement.createMany({
+              data: planFeatures.map(({ featureId, limitValue }) => ({
+                subscriptionId: paymentTransaction.subscriptionId,
+                featureId,
+                limitValue,
+                startsAt,
+                expiresAt: endsAt,
+              })),
+            });
+          }
           await transaction.paymentTransaction.update({
             where: { id: paymentTransaction.id },
             data: {
@@ -323,10 +340,7 @@ const registerRoutes = (
             data: {
               status: "ACTIVE",
               currentPeriodStartsAt: startsAt,
-              currentPeriodEndsAt: periodEnd(
-                startsAt,
-                subscription.billingInterval,
-              ),
+              currentPeriodEndsAt: endsAt,
             },
           });
           return "captured" as const;

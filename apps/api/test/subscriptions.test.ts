@@ -62,6 +62,9 @@ describe("subscription API", () => {
       select: { id: true },
     });
     const subscriptionIds = subscriptions.map(({ id }) => id);
+    await prisma.entitlement.deleteMany({
+      where: { subscriptionId: { in: subscriptionIds } },
+    });
     const paymentTransactions = await prisma.paymentTransaction.findMany({
       where: { subscriptionId: { in: subscriptionIds } },
       select: { id: true },
@@ -397,6 +400,81 @@ describe("subscription API", () => {
     const billingAccountId = accountResponse.json().billingAccount.id as string;
     const product = await createProduct(owner.cookie);
     const planId = await createPlan(owner.cookie, product.id, "razorpay");
+    const featuresUrl = `/api/v1/admin/products/${product.id}/features`;
+    const deniedFeatureCreate = await app.inject({
+      method: "POST",
+      url: featuresUrl,
+      headers: { cookie: stranger.cookie },
+      payload: {
+        key: "premium-reports",
+        name: "Premium reports",
+        type: "BOOLEAN",
+      },
+    });
+    expect(deniedFeatureCreate.statusCode).toBe(403);
+
+    const booleanFeatureResponse = await app.inject({
+      method: "POST",
+      url: featuresUrl,
+      headers: { cookie: owner.cookie },
+      payload: {
+        key: "premium-reports",
+        name: "Premium reports",
+        type: "BOOLEAN",
+      },
+    });
+    expect(booleanFeatureResponse.statusCode).toBe(201);
+    const booleanFeatureId = booleanFeatureResponse.json().feature.id as string;
+    const limitFeatureResponse = await app.inject({
+      method: "POST",
+      url: featuresUrl,
+      headers: { cookie: owner.cookie },
+      payload: {
+        key: "team-seats",
+        name: "Team seats",
+        type: "LIMIT",
+      },
+    });
+    expect(limitFeatureResponse.statusCode).toBe(201);
+    const limitFeatureId = limitFeatureResponse.json().feature.id as string;
+
+    const booleanFeatureUrl = `/api/v1/admin/products/${product.id}/plans/${planId}/features/${booleanFeatureId}`;
+    const invalidBooleanLimit = await app.inject({
+      method: "PUT",
+      url: booleanFeatureUrl,
+      headers: { cookie: owner.cookie },
+      payload: { limitValue: 1 },
+    });
+    expect(invalidBooleanLimit.statusCode).toBe(400);
+    const booleanFeatureMapping = await app.inject({
+      method: "PUT",
+      url: booleanFeatureUrl,
+      headers: { cookie: owner.cookie },
+      payload: { limitValue: null },
+    });
+    expect(booleanFeatureMapping.statusCode).toBe(200);
+
+    const limitFeatureMapping = await app.inject({
+      method: "PUT",
+      url: `/api/v1/admin/products/${product.id}/plans/${planId}/features/${limitFeatureId}`,
+      headers: { cookie: owner.cookie },
+      payload: { limitValue: 10 },
+    });
+    expect(limitFeatureMapping.statusCode).toBe(200);
+    expect(limitFeatureMapping.json()).toMatchObject({ limitValue: 10 });
+    const featureListResponse = await app.inject({
+      method: "GET",
+      url: featuresUrl,
+      headers: { cookie: owner.cookie },
+    });
+    expect(featureListResponse.json().features).toHaveLength(2);
+    const planFeatureListResponse = await app.inject({
+      method: "GET",
+      url: `/api/v1/admin/products/${product.id}/plans/${planId}/features`,
+      headers: { cookie: owner.cookie },
+    });
+    expect(planFeatureListResponse.json().features).toHaveLength(2);
+
     const subscriptionUrl = `/api/v1/billing-accounts/${billingAccountId}/subscriptions`;
     const createdSubscriptionResponse = await app.inject({
       method: "POST",
@@ -409,6 +487,32 @@ describe("subscription API", () => {
     });
     const subscriptionId = createdSubscriptionResponse.json().subscription
       .id as string;
+    const entitlementsUrl = `/api/v1/billing-accounts/${billingAccountId}/entitlements?productKey=${product.key}`;
+    const pendingEntitlements = await app.inject({
+      method: "GET",
+      url: entitlementsUrl,
+      headers: { cookie: owner.cookie },
+    });
+    expect(pendingEntitlements.statusCode).toBe(200);
+    expect(pendingEntitlements.json().entitlements).toEqual([
+      expect.objectContaining({
+        key: "premium-reports",
+        enabled: false,
+        limit: null,
+      }),
+      expect.objectContaining({
+        key: "team-seats",
+        enabled: false,
+        limit: null,
+      }),
+    ]);
+    const strangerEntitlements = await app.inject({
+      method: "GET",
+      url: entitlementsUrl,
+      headers: { cookie: stranger.cookie },
+    });
+    expect(strangerEntitlements.statusCode).toBe(404);
+
     const checkoutUrl = `${subscriptionUrl}/${subscriptionId}/checkout`;
 
     const unauthorized = await app.inject({
@@ -553,6 +657,42 @@ describe("subscription API", () => {
         where: { subscriptionId, status: "CAPTURED" },
       }),
     ).toBe(1);
+    const activeEntitlements = await app.inject({
+      method: "GET",
+      url: entitlementsUrl,
+      headers: { cookie: owner.cookie },
+    });
+    expect(activeEntitlements.statusCode).toBe(200);
+    expect(activeEntitlements.json().entitlements).toEqual([
+      expect.objectContaining({
+        key: "premium-reports",
+        enabled: true,
+        limit: null,
+      }),
+      expect.objectContaining({
+        key: "team-seats",
+        enabled: true,
+        limit: 10,
+      }),
+    ]);
+
+    const expiredPeriodEnd = new Date(Date.now() - 1_000);
+    await prisma.subscription.update({
+      where: { id: subscriptionId },
+      data: {
+        currentPeriodStartsAt: new Date(expiredPeriodEnd.getTime() - 86_400_000),
+        currentPeriodEndsAt: expiredPeriodEnd,
+      },
+    });
+    const expiredEntitlements = await app.inject({
+      method: "GET",
+      url: entitlementsUrl,
+      headers: { cookie: owner.cookie },
+    });
+    expect(expiredEntitlements.json().entitlements).toEqual([
+      expect.objectContaining({ key: "premium-reports", enabled: false }),
+      expect.objectContaining({ key: "team-seats", enabled: false }),
+    ]);
 
     const secondSubscriptionResponse = await app.inject({
       method: "POST",

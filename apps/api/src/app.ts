@@ -3,6 +3,7 @@ import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "./auth.js";
 import { registerBillingRoutes } from "./billing.js";
 import { env } from "./config/env.js";
+import { registerEntitlementRoutes } from "./entitlements.js";
 import { registerOrganizationRoutes } from "./organizations.js";
 import { registerPaymentRoutes } from "./payments.js";
 import { registerProfileRoutes } from "./profiles.js";
@@ -25,16 +26,13 @@ export const buildApp = (options: {
 
   app.get("/health", async () => ({ status: "ok" }));
 
+  const platformAdminEmails =
+    options.platformAdminEmails ?? new Set(env.PLATFORM_ADMIN_EMAILS);
   registerOrganizationRoutes(app);
   registerProfileRoutes(app);
-  registerBillingRoutes(
-    app,
-    options.platformAdminEmails ?? new Set(env.PLATFORM_ADMIN_EMAILS),
-  );
-  registerProductRoutes(
-    app,
-    options.platformAdminEmails ?? new Set(env.PLATFORM_ADMIN_EMAILS),
-  );
+  registerBillingRoutes(app, platformAdminEmails);
+  registerProductRoutes(app, platformAdminEmails);
+  registerEntitlementRoutes(app, platformAdminEmails);
   registerSubscriptionRoutes(app);
   const razorpayGateway =
     options.razorpayGateway ??
