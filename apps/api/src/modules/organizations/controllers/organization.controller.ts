@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { getUserId, parseOrganizationId } from "../shared.js";
+import { getUserId } from "../../../common/auth/session.js";
+import { parseOrganizationId } from "../shared.js";
 import { createOrganizationSchema } from "../schemas/organization.schema.js";
 import {
   createOrganization,

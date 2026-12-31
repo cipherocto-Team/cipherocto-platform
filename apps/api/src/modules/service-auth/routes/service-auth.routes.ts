@@ -5,8 +5,8 @@ import { prisma } from "../../../infrastructure/database/prisma.js";
 import { requirePlatformAdmin } from "../../../common/middleware/platform-admin.js";
 import {
   getBillingAccountAccess,
-  getUserId,
 } from "../../subscriptions/index.js";
+import { getUserId } from "../../../common/auth/session.js";
 
 const SERVICE_SCOPES = [
   "entitlements:read",

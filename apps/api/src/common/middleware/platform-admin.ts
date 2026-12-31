@@ -1,15 +1,12 @@
-import { fromNodeHeaders } from "better-auth/node";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { auth } from "../../modules/auth/index.js";
+import { getAuthenticatedUser } from "../auth/session.js";
 
 export const requirePlatformAdmin = async (
   request: FastifyRequest,
   reply: FastifyReply,
   platformAdminEmails: ReadonlySet<string>,
 ): Promise<boolean> => {
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(request.headers),
-  });
+  const session = await getAuthenticatedUser(request);
 
   if (!session) {
     reply.code(401).send({ error: "unauthorized" });

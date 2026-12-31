@@ -4,9 +4,9 @@ import { Prisma } from "../../../generated/prisma/client.js";
 import { z } from "zod";
 import {
   getBillingAccountAccess,
-  getUserId,
   replyForAccessError,
 } from "../../subscriptions/index.js";
+import { getUserId } from "../../../common/auth/session.js";
 import { prisma } from "../../../infrastructure/database/prisma.js";
 import {
   RazorpayApiError,

@@ -1,7 +1,6 @@
-import { fromNodeHeaders } from "better-auth/node";
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
-import { auth } from "../../auth/index.js";
+import { getUserId } from "../../../common/auth/session.js";
 import { prisma } from "../../../infrastructure/database/prisma.js";
 
 const billingAccountParamsSchema = z.object({
@@ -59,15 +58,6 @@ export type BillingAccountAccess =
   | { statusCode: 403 | 404; error: string };
 
 type BillingAccountAction = "read" | "manage";
-
-export const getUserId = async (
-  request: FastifyRequest,
-): Promise<string | null> => {
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(request.headers),
-  });
-  return session?.user.id ?? null;
-};
 
 export const getBillingAccountAccess = async (
   userId: string,
