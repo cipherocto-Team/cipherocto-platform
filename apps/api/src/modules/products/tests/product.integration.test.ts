@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildApp } from "../src/app/app.js";
-import { env } from "../src/config/env.js";
-import { prisma } from "../src/infrastructure/database/prisma.js";
+import { buildApp } from "../../../app/app.js";
+import { env } from "../../../config/env.js";
+import { prisma } from "../../../infrastructure/database/prisma.js";
 
 const password = "Local-Product-Test-123!";
 
