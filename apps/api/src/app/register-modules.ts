@@ -7,7 +7,7 @@ import { env } from "../config/env.js";
 import { registerEntitlementRoutes } from "../modules/entitlements/entitlements.js";
 import { registerInvitationRoutes } from "../modules/invitations/invitations.js";
 import { registerMembershipRoutes } from "../modules/memberships/memberships.js";
-import { registerOrganizationRoutes } from "../modules/organizations/organizations.js";
+import { registerOrganizationRoutes } from "../modules/organizations/index.js";
 import { registerPaymentRoutes } from "../modules/payments/payments.js";
 import { registerProductRoutes } from "../modules/products/products.js";
 import { registerProfileRoutes } from "../modules/users/profiles.js";
