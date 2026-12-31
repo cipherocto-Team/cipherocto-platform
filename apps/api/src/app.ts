@@ -1,8 +1,10 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "./auth.js";
+import { registerBillingRoutes } from "./billing.js";
 import { env } from "./config/env.js";
 import { registerOrganizationRoutes } from "./organizations.js";
+import { registerProfileRoutes } from "./profiles.js";
 import { registerProductRoutes } from "./products.js";
 
 export const buildApp = (options: {
@@ -20,6 +22,11 @@ export const buildApp = (options: {
   app.get("/health", async () => ({ status: "ok" }));
 
   registerOrganizationRoutes(app);
+  registerProfileRoutes(app);
+  registerBillingRoutes(
+    app,
+    options.platformAdminEmails ?? new Set(env.PLATFORM_ADMIN_EMAILS),
+  );
   registerProductRoutes(
     app,
     options.platformAdminEmails ?? new Set(env.PLATFORM_ADMIN_EMAILS),

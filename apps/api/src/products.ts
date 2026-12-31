@@ -1,8 +1,7 @@
-import { fromNodeHeaders } from "better-auth/node";
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { auth } from "./auth.js";
 import { prisma } from "./lib/prisma.js";
+import { requirePlatformAdmin } from "./lib/platform-admin.js";
 
 const productKeySchema = z
   .string()
@@ -104,31 +103,6 @@ const adminProductSelect = {
     orderBy: { key: "asc" as const },
   },
 } as const;
-
-const requirePlatformAdmin = async (
-  request: FastifyRequest,
-  reply: FastifyReply,
-  platformAdminEmails: ReadonlySet<string>,
-): Promise<boolean> => {
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(request.headers),
-  });
-
-  if (!session) {
-    reply.code(401).send({ error: "unauthorized" });
-    return false;
-  }
-
-  if (
-    !session.user.emailVerified ||
-    !platformAdminEmails.has(session.user.email.toLowerCase())
-  ) {
-    reply.code(403).send({ error: "forbidden" });
-    return false;
-  }
-
-  return true;
-};
 
 const isUniqueConstraintError = (error: unknown): boolean =>
   typeof error === "object" &&

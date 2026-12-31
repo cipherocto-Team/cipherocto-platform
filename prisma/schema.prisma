@@ -17,10 +17,24 @@ model User {
   updatedAt       DateTime                 @updatedAt @db.Timestamptz(3)
   sessions        Session[]
   accounts        Account[]
+  profile         UserProfile?
+  billingAccount  BillingAccount?          @relation("PersonalBillingAccount")
   memberships     OrganizationMembership[]
   invitationsSent OrganizationInvitation[] @relation("OrganizationInvitationInviter")
 
   @@map("users")
+}
+
+model UserProfile {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  locale    String?  @db.VarChar(35)
+  timeZone  String?  @db.VarChar(100)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
 }
 
 model Session {
@@ -80,12 +94,13 @@ enum OrganizationRole {
 }
 
 model Organization {
-  id          String                   @id @default(uuid()) @db.Uuid
-  name        String                   @db.VarChar(120)
-  createdAt   DateTime                 @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime                 @updatedAt @db.Timestamptz(3)
-  memberships OrganizationMembership[]
-  invitations OrganizationInvitation[]
+  id             String                   @id @default(uuid()) @db.Uuid
+  name           String                   @db.VarChar(120)
+  createdAt      DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime                 @updatedAt @db.Timestamptz(3)
+  billingAccount BillingAccount?          @relation("OrganizationBillingAccount")
+  memberships    OrganizationMembership[]
+  invitations    OrganizationInvitation[]
 
   @@map("organizations")
 }
@@ -150,9 +165,64 @@ model Product {
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
   applications Application[]
+  plans        Plan[]
 
   @@index([status, key])
   @@map("products")
+}
+
+enum BillingAccountType {
+  PERSONAL
+  ORGANIZATION
+
+  @@map("billing_account_type")
+}
+
+model BillingAccount {
+  id             String             @id @default(uuid()) @db.Uuid
+  type           BillingAccountType
+  userId         String?            @unique @db.Uuid
+  organizationId String?            @unique @db.Uuid
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @db.Timestamptz(3)
+  user           User?              @relation("PersonalBillingAccount", fields: [userId], references: [id], onDelete: Restrict)
+  organization   Organization?      @relation("OrganizationBillingAccount", fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@map("billing_accounts")
+}
+
+enum BillingInterval {
+  MONTHLY
+  YEARLY
+
+  @@map("billing_interval")
+}
+
+enum PlanStatus {
+  DRAFT
+  ACTIVE
+  RETIRED
+
+  @@map("plan_status")
+}
+
+model Plan {
+  id              String          @id @default(uuid()) @db.Uuid
+  productId       String          @db.Uuid
+  key             String          @db.VarChar(80)
+  name            String          @db.VarChar(120)
+  description     String?         @db.VarChar(2000)
+  amountMinor     Int
+  currencyCode    String          @db.VarChar(3)
+  billingInterval BillingInterval
+  status          PlanStatus      @default(DRAFT)
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+  product         Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, key])
+  @@index([productId, status, key])
+  @@map("plans")
 }
 
 model Application {
