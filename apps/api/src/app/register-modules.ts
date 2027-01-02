@@ -2,7 +2,10 @@ import type { FastifyInstance } from "fastify";
 import { registerBillingAccountRoutes } from "../modules/billing-accounts/index.js";
 import { registerPlanRoutes } from "../modules/plans/index.js";
 import { registerAuthRoutes } from "../modules/auth/index.js";
-import { registerEntitlementRoutes } from "../modules/entitlements/index.js";
+import {
+  registerEntitlementRoutes,
+  registerGrantRoutes,
+} from "../modules/entitlements/index.js";
 import { registerInvitationRoutes } from "../modules/invitations/index.js";
 import { registerMembershipRoutes } from "../modules/memberships/index.js";
 import { registerOrganizationRoutes } from "../modules/organizations/index.js";
@@ -34,6 +37,7 @@ export const registerModules = (
   registerPlanRoutes(app, platformAdminEmails);
   registerProductRoutes(app, platformAdminEmails);
   registerEntitlementRoutes(app, platformAdminEmails);
+  registerGrantRoutes(app, platformAdminEmails);
   registerServiceAuthRoutes(app, platformAdminEmails);
   registerSubscriptionRoutes(app, razorpayGateway);
   registerUsageRoutes(app);

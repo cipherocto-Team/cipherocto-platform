@@ -167,6 +167,7 @@ model Product {
   updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
   applications Application[]
   plans        Plan[]
+  accessGrants AccessGrant[]
   features     Feature[]
 
   @@index([status, key])
@@ -191,6 +192,7 @@ model BillingAccount {
   organization   Organization?      @relation("OrganizationBillingAccount", fields: [organizationId], references: [id], onDelete: Restrict)
   subscriptions  Subscription[]
   usageRecords   UsageRecord[]
+  accessGrants   AccessGrant[]
 
   @@map("billing_accounts")
 }
@@ -359,17 +361,21 @@ model PlanFeature {
 
 model Entitlement {
   id             String       @id @default(uuid()) @db.Uuid
-  subscriptionId String       @db.Uuid
+  // Exactly one of subscriptionId and grantId is set (checked in the database).
+  subscriptionId String?      @db.Uuid
+  grantId        String?      @db.Uuid
   featureId      String       @db.Uuid
   limitValue     Int?
   startsAt       DateTime     @db.Timestamptz(3)
   expiresAt      DateTime     @db.Timestamptz(3)
   createdAt      DateTime     @default(now()) @db.Timestamptz(3)
-  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  grant          AccessGrant?  @relation(fields: [grantId], references: [id], onDelete: Cascade)
   feature        Feature      @relation(fields: [featureId], references: [id], onDelete: Restrict)
 
   // One grant per feature for each paid period.
   @@unique([subscriptionId, featureId, startsAt])
+  @@unique([grantId, featureId])
   @@index([featureId, startsAt, expiresAt])
   @@map("entitlements")
 }
@@ -491,4 +497,34 @@ model AutopayMandate {
   @@index([subscriptionId, status])
   @@index([amountMinor, currencyCode, billingInterval])
   @@map("autopay_mandates")
+}
+
+enum AccessGrantType {
+  TRIAL
+  ADMIN
+
+  @@map("access_grant_type")
+}
+
+// Access given without payment.
+model AccessGrant {
+  id               String          @id @default(uuid()) @db.Uuid
+  billingAccountId String          @db.Uuid
+  productId        String          @db.Uuid
+  type             AccessGrantType
+  // Set only for trials, so each account gets one per product.
+  trialProductId   String?         @db.Uuid
+  reason           String?         @db.VarChar(500)
+  createdByUserId  String          @db.Uuid
+  startsAt         DateTime        @db.Timestamptz(3)
+  expiresAt        DateTime        @db.Timestamptz(3)
+  revokedAt        DateTime?       @db.Timestamptz(3)
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  billingAccount   BillingAccount  @relation(fields: [billingAccountId], references: [id], onDelete: Cascade)
+  product          Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  entitlements     Entitlement[]
+
+  @@unique([billingAccountId, trialProductId])
+  @@index([billingAccountId, id])
+  @@map("access_grants")
 }

@@ -136,3 +136,16 @@ export const findSubscriptionByIdOrThrow = (subscriptionId: string) =>
     where: { id: subscriptionId },
     select: subscriptionSelect,
   });
+
+export const findPaidSubscriptionForProduct = (
+  billingAccountId: string,
+  productId: string,
+) =>
+  prisma.subscription.findFirst({
+    where: {
+      billingAccountId,
+      plan: { productId },
+      currentPeriodStartsAt: { not: null },
+    },
+    select: { id: true },
+  });

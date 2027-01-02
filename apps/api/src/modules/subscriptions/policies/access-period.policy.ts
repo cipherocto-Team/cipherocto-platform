@@ -13,6 +13,7 @@ export const activeGrantFilter = (
 ): Prisma.EntitlementWhereInput => ({
   startsAt: { lte: now },
   OR: [
+    { expiresAt: { gt: now }, grant: { billingAccountId, revokedAt: null } },
     {
       expiresAt: { gt: now },
       subscription: {
