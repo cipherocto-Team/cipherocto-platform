@@ -3,16 +3,18 @@ import { withAuditLog } from "../../audit-logs/index.js";
 import { findActiveApplication } from "../../products/index.js";
 import {
   findDevices,
-  findInstallation,
   findOwnDevice,
   replacePushToken,
   revokeDevice,
-  upsertDevice,
+  saveDevice,
 } from "../repositories/device.repository.js";
 import type {
   DeviceListQuery,
   RegisterDeviceInput,
 } from "../schemas/device.schema.js";
+
+// Active devices one user may have for one product.
+export const DEVICE_LIMIT = 5;
 
 export const registerDevice = async (
   userId: string,
@@ -25,19 +27,7 @@ export const registerDevice = async (
   if (!application) {
     return { kind: "application_not_found" as const };
   }
-  const existing = await findInstallation(
-    userId,
-    application.id,
-    input.installationId,
-  );
-  if (existing?.revokedAt) {
-    return { kind: "device_revoked" as const };
-  }
-  const device = await upsertDevice(userId, application.id, input);
-  return {
-    kind: existing ? ("updated" as const) : ("created" as const),
-    device,
-  };
+  return saveDevice(userId, application, input, DEVICE_LIMIT);
 };
 
 export const listDevices = async (userId: string, query: DeviceListQuery) => {

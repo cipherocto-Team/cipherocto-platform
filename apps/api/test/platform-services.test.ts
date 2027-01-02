@@ -115,7 +115,7 @@ describe("platform service APIs", () => {
     platform: "ANDROID",
   });
 
-  it("registers, hides, and revokes devices per user", async () => {
+  it("registers, hides, and removes devices per user", async () => {
     const installation = device();
     const created = await call(user, "POST", "/users/me/devices", installation);
     expect(created.statusCode).toBe(201);
@@ -140,9 +140,39 @@ describe("platform service APIs", () => {
     expect((await call(other, "DELETE", url)).statusCode).toBe(404);
     expect((await call(user, "DELETE", url)).statusCode).toBe(204);
     expect((await call(user, "PUT", tokenUrl, payload)).statusCode).toBe(409);
+    const restored = await call(
+      user,
+      "POST",
+      "/users/me/devices",
+      installation,
+    );
+    expect(restored.statusCode).toBe(200);
+    expect(restored.json().device.revokedAt).toBeNull();
+  });
+
+  it("limits active devices, counting parallel requests", async () => {
+    const register = (installation = device()) =>
+      call(user, "POST", "/users/me/devices", installation);
+    const first = device();
+    const firstId = (await register(first)).json().device.id as string;
+
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => register()),
+    );
+    expect(results.map((result) => result.statusCode).sort()).toEqual([
+      201, 201, 201, 201, 409, 409,
+    ]);
+    expect((await register(first)).statusCode).toBe(200);
     expect(
-      (await call(user, "POST", "/users/me/devices", installation)).statusCode,
-    ).toBe(409);
+      (await call(other, "POST", "/users/me/devices", device())).statusCode,
+    ).toBe(201);
+
+    await call(user, "DELETE", `/users/me/devices/${firstId}`);
+    expect((await register()).statusCode).toBe(201);
+    expect((await register(first)).json()).toEqual({
+      error: "device_limit_reached",
+      limit: 5,
+    });
   });
 
   it("keeps notification preferences per user with marketing off", async () => {

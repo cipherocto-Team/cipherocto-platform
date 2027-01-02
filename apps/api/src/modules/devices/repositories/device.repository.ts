@@ -20,50 +20,56 @@ const deviceSelect = {
   },
 } as const;
 
-export const findInstallation = (
+// Registers an installation unless that would exceed the user's active devices
+// for the product. The user row is locked so parallel requests cannot both pass.
+export const saveDevice = (
   userId: string,
-  applicationId: string,
-  installationId: string,
-) =>
-  prisma.device.findUnique({
-    where: {
-      userId_applicationId_installationId: {
-        userId,
-        applicationId,
-        installationId,
-      },
-    },
-    select: { id: true, revokedAt: true },
-  });
-
-export const upsertDevice = (
-  userId: string,
-  applicationId: string,
+  application: { id: string; productId: string },
   input: RegisterDeviceInput,
-) => {
-  const details = {
-    platform: input.platform,
-    name: input.name ?? null,
-    appVersion: input.appVersion ?? null,
-  };
-  return prisma.device.upsert({
-    where: {
-      userId_applicationId_installationId: {
-        userId,
-        applicationId,
-        installationId: input.installationId,
-      },
-    },
-    create: {
+  limit: number,
+) =>
+  prisma.$transaction(async (transaction) => {
+    await transaction.$queryRaw`SELECT 1 FROM "users" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+
+    const key = {
       userId,
-      applicationId,
+      applicationId: application.id,
       installationId: input.installationId,
-      ...details,
-    },
-    update: { ...details, lastSeenAt: new Date() },
-    select: deviceSelect,
+    };
+    const existing = await transaction.device.findUnique({
+      where: { userId_applicationId_installationId: key },
+      select: { revokedAt: true },
+    });
+    // An already active installation is only refreshing its details.
+    if (!existing || existing.revokedAt) {
+      const active = await transaction.device.count({
+        where: {
+          userId,
+          revokedAt: null,
+          application: { productId: application.productId },
+        },
+      });
+      if (active >= limit) {
+        return { kind: "device_limit_reached" as const };
+      }
+    }
+
+    const details = {
+      platform: input.platform,
+      name: input.name ?? null,
+      appVersion: input.appVersion ?? null,
+    };
+    const device = await transaction.device.upsert({
+      where: { userId_applicationId_installationId: key },
+      create: { ...key, ...details },
+      update: { ...details, lastSeenAt: new Date(), revokedAt: null },
+      select: deviceSelect,
+    });
+    return {
+      kind: existing ? ("updated" as const) : ("created" as const),
+      device,
+    };
   });
-};
 
 export const findDevices = (userId: string, query: DeviceListQuery) =>
   prisma.device.findMany({

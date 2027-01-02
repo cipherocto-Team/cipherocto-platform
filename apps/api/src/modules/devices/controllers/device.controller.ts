@@ -8,6 +8,7 @@ import {
   registerDeviceSchema,
 } from "../schemas/device.schema.js";
 import {
+  DEVICE_LIMIT,
   listDevices,
   registerDevice,
   removeDevice,
@@ -30,8 +31,8 @@ export const registerDeviceController = async (
   if (result.kind === "application_not_found") {
     return reply.code(404).send({ error: result.kind });
   }
-  if (result.kind === "device_revoked") {
-    return reply.code(409).send({ error: result.kind });
+  if (result.kind === "device_limit_reached") {
+    return reply.code(409).send({ error: result.kind, limit: DEVICE_LIMIT });
   }
   return reply
     .code(result.kind === "created" ? 201 : 200)
