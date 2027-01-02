@@ -67,3 +67,16 @@ export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
 export type CreateApplicationInput = z.infer<typeof createApplicationSchema>;
 export type UpdateApplicationInput = z.infer<typeof updateApplicationSchema>;
+
+const jsonValueSchema = z.json();
+
+// The whole configuration is replaced on each write.
+export const productConfigSchema = z
+  .record(z.string().min(1).max(80), jsonValueSchema)
+  .refine((config) => Object.keys(config).length <= 100, "At most 100 keys")
+  .refine(
+    (config) => Buffer.byteLength(JSON.stringify(config)) <= 16_384,
+    "At most 16 KB",
+  );
+
+export type ProductConfigInput = z.infer<typeof productConfigSchema>;

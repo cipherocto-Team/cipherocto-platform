@@ -158,3 +158,32 @@ export const updateApplication = (
 
 export const findApplicationById = (applicationId: string) =>
   prisma.application.findUniqueOrThrow({ where: { id: applicationId } });
+
+export const findActiveApplication = (
+  productKey: string,
+  applicationKey: string,
+) =>
+  prisma.application.findFirst({
+    where: {
+      key: applicationKey,
+      status: "ACTIVE",
+      product: { key: productKey, status: "ACTIVE" },
+    },
+    select: { id: true, productId: true },
+  });
+
+export const findProductConfig = (key: string) =>
+  prisma.product.findFirst({
+    where: { key, status: "ACTIVE" },
+    select: { config: true },
+  });
+
+export const updateProductConfig = (
+  transaction: Prisma.TransactionClient,
+  productId: string,
+  config: Prisma.InputJsonObject,
+) =>
+  transaction.product.updateMany({
+    where: { id: productId },
+    data: { config },
+  });

@@ -8,6 +8,8 @@ datasource db {
 }
 
 model User {
+  devices                Device[]
+  notificationPreference NotificationPreference?
   id                     String                   @id @default(uuid()) @db.Uuid
   name                   String
   email                  String                   @unique
@@ -159,6 +161,8 @@ enum ApplicationStatus {
 
 model Product {
   id           String        @id @default(uuid()) @db.Uuid
+  // Public settings the product's apps read. Never store secrets here.
+  config       Json          @default("{}")
   key          String        @unique @db.VarChar(80)
   name         String        @db.VarChar(120)
   description  String?       @db.VarChar(2000)
@@ -408,6 +412,7 @@ model Application {
   updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
   product        Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
   serviceClients ServiceClient[]
+  devices        Device[]
 
   @@unique([productId, key])
   @@index([productId, status, key])
@@ -527,4 +532,64 @@ model AccessGrant {
   @@unique([billingAccountId, trialProductId])
   @@index([billingAccountId, id])
   @@map("access_grants")
+}
+
+enum DevicePlatform {
+  ANDROID
+  IOS
+  WINDOWS
+  MACOS
+  LINUX
+  WEB
+
+  @@map("device_platform")
+}
+
+// One installation of one application, belonging to one user.
+model Device {
+  id             String         @id @default(uuid()) @db.Uuid
+  userId         String         @db.Uuid
+  applicationId  String         @db.Uuid
+  installationId String         @db.Uuid
+  platform       DevicePlatform
+  name           String?        @db.VarChar(120)
+  appVersion     String?        @db.VarChar(40)
+  pushToken      String?        @unique @db.VarChar(512)
+  lastSeenAt     DateTime       @default(now()) @db.Timestamptz(3)
+  revokedAt      DateTime?      @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application    Application    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, applicationId, installationId])
+  @@map("devices")
+}
+
+model NotificationPreference {
+  userId              String   @id @db.Uuid
+  emailBilling        Boolean  @default(true)
+  emailProductUpdates Boolean  @default(true)
+  emailMarketing      Boolean  @default(false)
+  pushBilling         Boolean  @default(true)
+  pushProductUpdates  Boolean  @default(true)
+  pushMarketing       Boolean  @default(false)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+// Deliberately holds no user identifier.
+model AnalyticsEvent {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  productId      String   @db.Uuid
+  applicationId  String   @db.Uuid
+  installationId String?  @db.Uuid
+  name           String   @db.VarChar(64)
+  properties     Json
+  occurredAt     DateTime @db.Timestamptz(3)
+  receivedAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([productId, name, occurredAt])
+  @@map("analytics_events")
 }

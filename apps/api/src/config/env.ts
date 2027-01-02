@@ -34,6 +34,7 @@ const envSchema = z.object({
   RAZORPAY_KEY_ID: z.string().min(1).optional(),
   RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
+  OFFLINE_TOKEN_PRIVATE_KEY: z.string().min(1).optional(),
   PLATFORM_ADMIN_EMAILS: z
     .string()
     .default("")

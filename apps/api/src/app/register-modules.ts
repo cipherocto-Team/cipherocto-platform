@@ -1,3 +1,7 @@
+import type { KeyObject } from "node:crypto";
+import { registerAnalyticsRoutes } from "../modules/analytics/index.js";
+import { registerDeviceRoutes } from "../modules/devices/index.js";
+import { registerNotificationRoutes } from "../modules/notifications/index.js";
 import type { FastifyInstance } from "fastify";
 import { registerBillingAccountRoutes } from "../modules/billing-accounts/index.js";
 import { registerPlanRoutes } from "../modules/plans/index.js";
@@ -5,6 +9,7 @@ import { registerAuthRoutes } from "../modules/auth/index.js";
 import {
   registerEntitlementRoutes,
   registerGrantRoutes,
+  registerOfflineRoutes,
 } from "../modules/entitlements/index.js";
 import { registerInvitationRoutes } from "../modules/invitations/index.js";
 import { registerMembershipRoutes } from "../modules/memberships/index.js";
@@ -21,6 +26,7 @@ import { registerAuditLogRoutes } from "../modules/audit-logs/routes/audit-log.r
 type RegisterModulesOptions = {
   platformAdminEmails: ReadonlySet<string>;
   razorpayGateway: RazorpayGateway;
+  offlineSigningKey: KeyObject | null;
 };
 
 export const registerModules = (
@@ -45,5 +51,9 @@ export const registerModules = (
   app.register(async (paymentsApp) => {
     await registerPaymentRoutes(paymentsApp, razorpayGateway);
   });
+  registerDeviceRoutes(app);
+  registerNotificationRoutes(app);
+  registerAnalyticsRoutes(app);
+  registerOfflineRoutes(app, options.offlineSigningKey);
   registerAuthRoutes(app);
 };

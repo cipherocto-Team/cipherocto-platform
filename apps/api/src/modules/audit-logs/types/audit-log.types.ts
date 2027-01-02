@@ -22,6 +22,8 @@ export type AuditAction =
   | "payment.order_created"
   | "product.created"
   | "product.updated"
+  | "product.config_updated"
+  | "device.revoked"
   | "application.created"
   | "application.updated"
   | "plan.created"

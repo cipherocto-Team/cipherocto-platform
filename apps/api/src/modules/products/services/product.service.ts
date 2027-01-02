@@ -1,20 +1,24 @@
+import type { Prisma } from "../../../generated/prisma/client.js";
 import {
   createApplication,
   createProduct,
   findAdminProducts,
   findApplicationById,
   findApplicationForProduct,
+  findProductConfig,
   findProductId,
   findProductStatus,
   findPublicProductByKey,
   findPublicProducts,
   updateApplication,
   updateProduct,
+  updateProductConfig,
 } from "../repositories/product.repository.js";
 import type {
   CatalogQuery,
   CreateApplicationInput,
   CreateProductInput,
+  ProductConfigInput,
   UpdateApplicationInput,
   UpdateProductInput,
 } from "../schemas/product.schema.js";
@@ -160,3 +164,27 @@ export const updateAdminApplication = async (
     throw error;
   }
 };
+
+export const getProductConfig = async (key: string) => {
+  const product = await findProductConfig(key);
+  return product?.config ?? null;
+};
+
+export const setProductConfig = (
+  actorUserId: string,
+  productId: string,
+  config: ProductConfigInput,
+) =>
+  withAuditLog(
+    (db) =>
+      updateProductConfig(db, productId, config as Prisma.InputJsonObject),
+    (result) =>
+      result.count === 1
+        ? {
+            actorUserId,
+            action: "product.config_updated",
+            targetType: "product",
+            targetId: productId,
+          }
+        : null,
+  );

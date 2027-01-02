@@ -5,6 +5,7 @@ import {
   catalogQuerySchema,
   createApplicationSchema,
   createProductSchema,
+  productConfigSchema,
   productIdParamsSchema,
   productParamsSchema,
   updateApplicationSchema,
@@ -15,7 +16,9 @@ import {
   createAdminProduct,
   getAdminProductCatalog,
   getPublicProduct,
+  getProductConfig,
   getPublicProductCatalog,
+  setProductConfig,
   updateAdminApplication,
   updateAdminProduct,
 } from "../services/product.service.js";
@@ -24,6 +27,46 @@ import { invalidRequest } from "../../../common/http/invalid-request.js";
 export const createProductControllers = (
   platformAdminEmails: ReadonlySet<string>,
 ) => ({
+  getConfig: async (request: FastifyRequest, reply: FastifyReply) => {
+    const parsedParams = productParamsSchema.safeParse(request.params);
+    if (!parsedParams.success) {
+      return invalidRequest(reply, parsedParams.error.issues);
+    }
+    const config = await getProductConfig(parsedParams.data.productKey);
+    if (config === null) {
+      return reply.code(404).send({ error: "product_not_found" });
+    }
+    return { config };
+  },
+
+  setConfig: async (request: FastifyRequest, reply: FastifyReply) => {
+    const actorUserId = await requirePlatformAdmin(
+      request,
+      reply,
+      platformAdminEmails,
+    );
+    if (!actorUserId) {
+      return;
+    }
+    const parsedParams = productIdParamsSchema.safeParse(request.params);
+    const parsedBody = productConfigSchema.safeParse(request.body);
+    if (!parsedParams.success || !parsedBody.success) {
+      return invalidRequest(reply, [
+        ...(parsedParams.success ? [] : parsedParams.error.issues),
+        ...(parsedBody.success ? [] : parsedBody.error.issues),
+      ]);
+    }
+    const result = await setProductConfig(
+      actorUserId,
+      parsedParams.data.productId,
+      parsedBody.data,
+    );
+    if (result.count !== 1) {
+      return reply.code(404).send({ error: "product_not_found" });
+    }
+    return { config: parsedBody.data };
+  },
+
   listPublicProducts: async (request: FastifyRequest, reply: FastifyReply) => {
     const parsedQuery = catalogQuerySchema.safeParse(request.query);
     if (!parsedQuery.success) {

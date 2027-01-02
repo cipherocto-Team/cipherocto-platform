@@ -9,6 +9,8 @@ export const registerProductRoutes = (
 
   app.get("/api/v1/products", controllers.listPublicProducts);
   app.get("/api/v1/products/:productKey", controllers.getPublicProduct);
+  app.get("/api/v1/products/:productKey/config", controllers.getConfig);
+  app.put("/api/v1/admin/products/:productId/config", controllers.setConfig);
   app.get("/api/v1/admin/products", controllers.listAdminProducts);
   app.post("/api/v1/admin/products", controllers.createProduct);
   app.patch(

@@ -1,3 +1,5 @@
+import type { KeyObject } from "node:crypto";
+import { loadOfflineSigningKey } from "../infrastructure/signing/offline-token.js";
 import Fastify, { type FastifyInstance } from "fastify";
 import { env } from "../config/env.js";
 import {
@@ -12,6 +14,7 @@ import { registerHealthRoutes } from "./health.routes.js";
 export type AppOptions = {
   platformAdminEmails?: ReadonlySet<string>;
   razorpayGateway?: RazorpayGateway;
+  offlineSigningKey?: KeyObject | null;
   databaseHealthCheck?: () => Promise<void>;
 };
 
@@ -63,12 +66,23 @@ export const buildApp = (options: AppOptions = {}): FastifyInstance => {
         : {}),
     });
 
+  const offlineSigningKey =
+    options.offlineSigningKey !== undefined
+      ? options.offlineSigningKey
+      : env.OFFLINE_TOKEN_PRIVATE_KEY
+        ? loadOfflineSigningKey(env.OFFLINE_TOKEN_PRIVATE_KEY)
+        : null;
+
   app.register(async (routesApp) => {
     registerHealthRoutes(
       routesApp,
       options.databaseHealthCheck ?? checkDatabaseConnection,
     );
-    registerModules(routesApp, { platformAdminEmails, razorpayGateway });
+    registerModules(routesApp, {
+      platformAdminEmails,
+      razorpayGateway,
+      offlineSigningKey,
+    });
   });
 
   return app;
