@@ -256,6 +256,10 @@ describe("billing foundation API", () => {
       `/billing-accounts/${billingAccountId}/entitlements?productKey=missing`,
     );
     expect(entitlements.json().error).toBe("product_not_found");
+    const usage = await asMember(
+      `/billing-accounts/${billingAccountId}/usage?productKey=missing&featureKey=missing`,
+    );
+    expect(usage.statusCode).not.toBe(403);
     const billing = await asMember(
       `/organizations/${organization.id}/billing-account`,
     );

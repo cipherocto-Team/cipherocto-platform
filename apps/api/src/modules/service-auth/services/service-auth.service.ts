@@ -250,11 +250,7 @@ export const authorizeBillingAccountRequest = async (
   if (!userId) {
     return { statusCode: 401 as const, error: "unauthorized" };
   }
-  // Any member may check entitlements; usage stays with billing readers.
-  return getBillingAccountAccess(
-    userId,
-    billingAccountId,
-    requiredScope === "entitlements:read" ? "use" : "read",
-  );
+  // Every scope here is product use, which any organization member may do.
+  return getBillingAccountAccess(userId, billingAccountId, "use");
 };
 

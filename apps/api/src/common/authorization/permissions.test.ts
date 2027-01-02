@@ -24,7 +24,7 @@ describe("organization permissions", () => {
     expect(permissionsForRole("MEMBER")).toEqual([
       "organization.read",
       "members.read",
-      "entitlements.read",
+      "product.use",
     ]);
   });
 });

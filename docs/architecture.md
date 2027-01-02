@@ -36,7 +36,7 @@ Each product has a public configuration object: `GET /api/v1/products/:productKe
 
 For offline use, `GET /api/v1/entitlements/offline-token?billingAccountId=&productKey=&deviceId=` returns an Ed25519-signed JWT listing the product's features, valid for 14 days, with an earlier `validUntil` per feature where access ends sooner. Apps verify it with the key from `GET /api/v1/entitlements/offline-key`, which they should ship with, and check `installationId`, `aud`, `exp`, and `validUntil`. Cancellation or revocation cannot reach an offline app until its token expires. Usage limits are listed but not metered offline. Set `OFFLINE_TOKEN_PRIVATE_KEY`, otherwise these routes return `503`.
 
-Every organization member may check entitlements and request offline tokens for the organization's billing account (`entitlements.read`); they find its ID as `billingAccountId` on `GET /api/v1/organizations/:organizationId`. Billing details, payments, subscriptions, and usage stay limited to owners and admins.
+Every organization member may check entitlements, view and record usage, and request offline tokens for the organization's billing account (`product.use`); they find its ID as `billingAccountId` on `GET /api/v1/organizations/:organizationId`. Billing details, payments, and subscriptions stay limited to owners and admins.
 
 ## Product boundary
 

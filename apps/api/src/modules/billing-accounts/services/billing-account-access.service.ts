@@ -4,7 +4,7 @@ import {
 } from "../repositories/billing-account.repository.js";
 import {
   canReadOrganizationBillingAccount,
-  canUseOrganizationEntitlements,
+  canUseOrganizationProducts,
   canWriteOrganizationBillingAccount,
 } from "../policies/billing-account.policy.js";
 import type {
@@ -41,7 +41,7 @@ export const getBillingAccountAccess = async (
   }
 
   const isAllowed = {
-    use: canUseOrganizationEntitlements,
+    use: canUseOrganizationProducts,
     read: canReadOrganizationBillingAccount,
     manage: canWriteOrganizationBillingAccount,
   }[action];

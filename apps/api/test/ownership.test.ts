@@ -123,7 +123,7 @@ describe("organization settings, permissions and ownership", () => {
     const mine = await call(member, "GET", "/permissions/me");
     expect(mine.json()).toEqual({
       role: "MEMBER",
-      permissions: ["organization.read", "members.read", "entitlements.read"],
+      permissions: ["organization.read", "members.read", "product.use"],
     });
     expect((await call(member, "GET", "/roles")).json().roles).toHaveLength(3);
     expect((await call(outsider, "GET", "/roles")).statusCode).toBe(404);

@@ -9,9 +9,9 @@ export const getBillingAccountUserId = async (
   return getUserId(request);
 };
 
-export const canUseOrganizationEntitlements = (
+export const canUseOrganizationProducts = (
   role: OrganizationRole,
-): boolean => hasPermission(role, "entitlements.read");
+): boolean => hasPermission(role, "product.use");
 
 export const canReadOrganizationBillingAccount = (
   role: OrganizationRole,
