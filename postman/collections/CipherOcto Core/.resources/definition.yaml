@@ -1,50 +1,26 @@
 $kind: collection
-name: CipherOcto Core
-description: 'Local API requests. Start the API and Mailpit, choose the Local environment, then sign up and sign in. Run folders as needed; later requests use IDs saved by earlier ones.'
+description: Local API requests. Start the API and Mailpit, choose the Local environment, then sign up and sign in. Run folders as needed; later requests use IDs saved by earlier ones.
 variables:
-  - key: installationId
-    value: ''
-  - key: grantExpiresAt
-    value: ''
-  - key: userId
-    value: ''
-  - key: organizationId
-    value: ''
-  - key: invitationId
-    value: ''
-  - key: productId
-    value: ''
-  - key: applicationId
-    value: ''
-  - key: featureId
-    value: ''
-  - key: planId
-    value: ''
-  - key: billingAccountId
-    value: ''
-  - key: grantId
-    value: ''
-  - key: subscriptionId
-    value: ''
-  - key: razorpayOrderId
-    value: ''
-  - key: deviceId
-    value: ''
-  - key: serviceClientId
-    value: ''
-  - key: clientId
-    value: ''
-  - key: clientSecret
-    value: ''
-  - key: serviceToken
-    value: ''
-  - key: productKey
-    value: 'example-product'
-  - key: applicationKey
-    value: 'web'
-  - key: featureKey
-    value: 'documents'
-  - key: memberUserId
-    value: ''
-  - key: invitationToken
-    value: ''
+  installationId: ""
+  grantExpiresAt: ""
+  userId: ""
+  organizationId: ""
+  invitationId: ""
+  productId: ""
+  applicationId: ""
+  featureId: ""
+  planId: ""
+  billingAccountId: ""
+  grantId: ""
+  subscriptionId: ""
+  razorpayOrderId: ""
+  deviceId: ""
+  serviceClientId: ""
+  clientId: ""
+  clientSecret: ""
+  serviceToken: ""
+  productKey: example-product
+  applicationKey: web
+  featureKey: documents
+  memberUserId: ""
+  invitationToken: ""
