@@ -17,3 +17,7 @@ export const updateMemberRoleSchema = z
     role: z.enum(["ADMIN", "MEMBER"]),
   })
   .strict();
+
+export const transferOwnershipSchema = z
+  .object({ userId: z.string().uuid() })
+  .strict();

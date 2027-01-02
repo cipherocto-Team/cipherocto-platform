@@ -1,3 +1,4 @@
+import { hasPermission } from "../../../common/authorization/permissions.js";
 import type { FastifyRequest } from "fastify";
 import { getUserId } from "../../../common/auth/session.js";
 import type { OrganizationRole } from "../types/billing-account.types.js";
@@ -10,8 +11,8 @@ export const getBillingAccountUserId = async (
 
 export const canReadOrganizationBillingAccount = (
   role: OrganizationRole,
-): boolean => role !== "MEMBER";
+): boolean => hasPermission(role, "billing.read");
 
 export const canWriteOrganizationBillingAccount = (
   role: OrganizationRole,
-): boolean => role === "OWNER";
+): boolean => hasPermission(role, "billing.manage");

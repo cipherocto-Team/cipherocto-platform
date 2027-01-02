@@ -6,6 +6,7 @@ export type MembershipOperationError =
   | "forbidden"
   | "owner_role_protected"
   | "owner_cannot_leave"
+  | "already_owner"
   | "membership_changed_retry";
 
 export type MembershipRoleChangeResult =
@@ -14,4 +15,8 @@ export type MembershipRoleChangeResult =
 
 export type MembershipRemovalResult =
   | { kind: "removed" }
+  | { kind: "error"; error: MembershipOperationError };
+
+export type OwnershipTransferResult =
+  | { kind: "transferred" }
   | { kind: "error"; error: MembershipOperationError };

@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import {
   listMembersController,
   removeMemberController,
+  transferOwnershipController,
   updateMemberRoleController,
 } from "../controllers/membership.controller.js";
 
@@ -17,5 +18,9 @@ export const registerMembershipRoutes = (app: FastifyInstance): void => {
   app.delete(
     "/api/v1/organizations/:organizationId/members/:userId",
     removeMemberController,
+  );
+  app.post(
+    "/api/v1/organizations/:organizationId/transfer-ownership",
+    transferOwnershipController,
   );
 };

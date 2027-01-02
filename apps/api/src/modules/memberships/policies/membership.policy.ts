@@ -1,7 +1,8 @@
+import { hasPermission } from "../../../common/authorization/permissions.js";
 import type { MembershipRole } from "../types/membership.types.js";
 
 export const canChangeMemberRole = (actorRole: MembershipRole): boolean =>
-  actorRole === "OWNER";
+  hasPermission(actorRole, "members.update_role");
 
 export const getMemberRemovalError = (
   actorRole: MembershipRole,
@@ -13,8 +14,8 @@ export const getMemberRemovalError = (
   }
   if (
     !isLeavingOrganization &&
-    actorRole !== "OWNER" &&
-    !(actorRole === "ADMIN" && targetRole === "MEMBER")
+    (!hasPermission(actorRole, "members.remove") ||
+      (actorRole === "ADMIN" && targetRole !== "MEMBER"))
   ) {
     return "forbidden";
   }

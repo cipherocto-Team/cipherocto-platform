@@ -1,7 +1,9 @@
+import { hasPermission } from "../../../common/authorization/permissions.js";
 import {
   createOrganizationWithOwner,
   findOrganizationMembershipForUser,
   listOrganizationMembershipsForUser,
+  updateOrganizationName,
 } from "../repositories/organization.repository.js";
 import { canReadOrganization } from "../policies/organization.policy.js";
 import type { CreateOrganizationInput } from "../schemas/organization.schema.js";
@@ -55,4 +57,30 @@ export const getOrganizationForUser = async (
     organization: membership.organization,
     role: membership.role,
   };
+};
+
+export const updateOrganization = async (
+  userId: string,
+  organizationId: string,
+  input: CreateOrganizationInput,
+) => {
+  const membership = await getOrganizationForUser(userId, organizationId);
+  if (!membership) {
+    return { kind: "organization_not_found" as const };
+  }
+  if (!hasPermission(membership.role, "organization.update")) {
+    return { kind: "forbidden" as const };
+  }
+  const organization = await withAuditLog(
+    (db) => updateOrganizationName(db, organizationId, input.name),
+    () => ({
+      actorUserId: userId,
+      organizationId,
+      action: "organization.updated",
+      targetType: "organization",
+      targetId: organizationId,
+      metadata: { fields: Object.keys(input) },
+    }),
+  );
+  return { kind: "updated" as const, organization };
 };

@@ -1,3 +1,4 @@
+import { hasPermission } from "../../../common/authorization/permissions.js";
 import {
   deleteMembership,
   findActorMembership,
@@ -13,6 +14,7 @@ import {
 import type {
   MembershipRemovalResult,
   MembershipRoleChangeResult,
+  OwnershipTransferResult,
 } from "../types/membership.types.js";
 import { paginate } from "../../../common/pagination/paginate.js";
 import { recordAuditLog } from "../../audit-logs/index.js";
@@ -160,3 +162,76 @@ export const removeMember = async (
     });
     return { kind: "removed" };
   });
+
+// Thrown to roll back a transfer that would leave no owner.
+class MembershipChangedError extends Error {}
+
+export const transferOwnership = async (
+  organizationId: string,
+  actorUserId: string,
+  userId: string,
+): Promise<OwnershipTransferResult> => {
+  try {
+    return await withMembershipTransaction<OwnershipTransferResult>(
+      async (transaction) => {
+        const actor = await findMembershipRole(
+          transaction,
+          organizationId,
+          actorUserId,
+        );
+        if (!actor) {
+          return { kind: "error", error: "organization_not_found" };
+        }
+        if (!hasPermission(actor.role, "organization.transfer_ownership")) {
+          return { kind: "error", error: "forbidden" };
+        }
+        if (userId === actorUserId) {
+          return { kind: "error", error: "already_owner" };
+        }
+        const target = await findMembershipRole(
+          transaction,
+          organizationId,
+          userId,
+        );
+        if (!target) {
+          return { kind: "error", error: "member_not_found" };
+        }
+
+        // Demoting first locks the owner row, so concurrent transfers fail.
+        const demoted = await updateMembershipRole(
+          transaction,
+          organizationId,
+          actorUserId,
+          "OWNER",
+          "ADMIN",
+        );
+        if (demoted.count !== 1) {
+          throw new MembershipChangedError();
+        }
+        const promoted = await updateMembershipRole(
+          transaction,
+          organizationId,
+          userId,
+          target.role,
+          "OWNER",
+        );
+        if (promoted.count !== 1) {
+          throw new MembershipChangedError();
+        }
+        await recordAuditLog(transaction, {
+          actorUserId,
+          organizationId,
+          action: "organization.ownership_transferred",
+          targetType: "user",
+          targetId: userId,
+        });
+        return { kind: "transferred" };
+      },
+    );
+  } catch (error: unknown) {
+    if (error instanceof MembershipChangedError) {
+      return { kind: "error", error: "membership_changed_retry" };
+    }
+    throw error;
+  }
+};

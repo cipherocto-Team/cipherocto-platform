@@ -1,3 +1,4 @@
+import { hasPermission } from "../../../common/authorization/permissions.js";
 import { paginate } from "../../../common/pagination/paginate.js";
 import { getOrganizationForUser } from "../../organizations/index.js";
 import { findAuditLogs } from "../repositories/audit-log.repository.js";
@@ -22,7 +23,7 @@ export const listOrganizationAuditLogs = async (
   if (!membership) {
     return { kind: "organization_not_found" as const };
   }
-  if (membership.role === "MEMBER") {
+  if (!hasPermission(membership.role, "audit_logs.read")) {
     return { kind: "forbidden" as const };
   }
   return {

@@ -54,3 +54,14 @@ export const findOrganizationMembershipForUser = (
     },
     select: organizationMembershipSelect,
   });
+
+export const updateOrganizationName = (
+  transaction: Prisma.TransactionClient,
+  organizationId: string,
+  name: string,
+) =>
+  transaction.organization.update({
+    where: { id: organizationId },
+    data: { name },
+    select: organizationSummarySelect,
+  });

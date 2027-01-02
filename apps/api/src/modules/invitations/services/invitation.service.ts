@@ -1,3 +1,4 @@
+import { hasPermission } from "../../../common/authorization/permissions.js";
 import { randomBytes } from "node:crypto";
 import { sendOrganizationInvitationEmail } from "../../../infrastructure/email/mailer.js";
 import {
@@ -94,7 +95,10 @@ export const listOrganizationInvitations = async (
   if (!actor) {
     return { kind: "error" as const, error: "organization_not_found" as const };
   }
-  if (actor.role === "MEMBER") {
+  if (
+    actor.role === "MEMBER" ||
+    !hasPermission(actor.role, "invitations.read")
+  ) {
     return { kind: "error" as const, error: "forbidden" as const };
   }
 
@@ -129,7 +133,7 @@ export const resendOrganizationInvitation = async (
   if (!actor) {
     return { kind: "error" as const, error: "organization_not_found" as const };
   }
-  if (actor.role === "MEMBER") {
+  if (!hasPermission(actor.role, "invitations.manage")) {
     return { kind: "error" as const, error: "forbidden" as const };
   }
 
@@ -203,7 +207,7 @@ export const revokeOrganizationInvitation = async (
   if (!actor) {
     return { kind: "error" as const, error: "organization_not_found" as const };
   }
-  if (actor.role === "MEMBER") {
+  if (!hasPermission(actor.role, "invitations.manage")) {
     return { kind: "error" as const, error: "forbidden" as const };
   }
 

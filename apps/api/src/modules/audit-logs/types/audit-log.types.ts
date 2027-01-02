@@ -1,5 +1,7 @@
 export type AuditAction =
   | "organization.created"
+  | "organization.updated"
+  | "organization.ownership_transferred"
   | "member.role_changed"
   | "member.removed"
   | "invitation.created"

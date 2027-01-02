@@ -1,15 +1,18 @@
+import { invalidRequest } from "../../../common/http/invalid-request.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { getAuthenticatedUser } from "../../../common/auth/session.js";
 import { parseOrganizationId } from "../../organizations/shared.js";
 import {
   listMembersQuerySchema,
   organizationMemberParamsSchema,
+  transferOwnershipSchema,
   updateMemberRoleSchema,
 } from "../schemas/membership.schema.js";
 import {
   changeMemberRole,
   listMembersForUser,
   removeMember,
+  transferOwnership,
 } from "../services/membership.service.js";
 
 const operationErrorResponse = (
@@ -128,4 +131,33 @@ export const removeMemberController = async (
     return operationErrorResponse(reply, result.error);
   }
   return reply.code(204).send();
+};
+
+export const transferOwnershipController = async (
+  request: FastifyRequest,
+  reply: FastifyReply,
+) => {
+  const session = await getAuthenticatedUser(request);
+  if (!session) {
+    return reply.code(401).send({ error: "unauthorized" });
+  }
+  const parsedParams = parseOrganizationId(request);
+  const parsedBody = transferOwnershipSchema.safeParse(request.body);
+  if (!parsedParams.success || !parsedBody.success) {
+    return invalidRequest(reply, [
+      ...(parsedParams.success ? [] : parsedParams.error.issues),
+      ...(parsedBody.success ? [] : parsedBody.error.issues),
+    ]);
+  }
+
+  const { organizationId } = parsedParams.data;
+  const result = await transferOwnership(
+    organizationId,
+    session.user.id,
+    parsedBody.data.userId,
+  );
+  if (result.kind === "error") {
+    return operationErrorResponse(reply, result.error);
+  }
+  return { organizationId, ownerUserId: parsedBody.data.userId };
 };
