@@ -4,6 +4,7 @@ import {
 } from "../repositories/billing-account.repository.js";
 import {
   canReadOrganizationBillingAccount,
+  canUseOrganizationEntitlements,
   canWriteOrganizationBillingAccount,
 } from "../policies/billing-account.policy.js";
 import type {
@@ -39,11 +40,12 @@ export const getBillingAccountAccess = async (
     return { statusCode: 404, error: "billing_account_not_found" };
   }
 
-  const isAllowed =
-    action === "read"
-      ? canReadOrganizationBillingAccount(membership.role)
-      : canWriteOrganizationBillingAccount(membership.role);
-  if (!isAllowed) {
+  const isAllowed = {
+    use: canUseOrganizationEntitlements,
+    read: canReadOrganizationBillingAccount,
+    manage: canWriteOrganizationBillingAccount,
+  }[action];
+  if (!isAllowed(membership.role)) {
     return { statusCode: 403, error: "forbidden" };
   }
   return {

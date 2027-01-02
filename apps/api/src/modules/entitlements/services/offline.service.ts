@@ -21,7 +21,7 @@ export const issueOfflineToken = async (
   const access = await getBillingAccountAccess(
     userId,
     query.billingAccountId,
-    "read",
+    "use",
   );
   if (!("billingAccountId" in access)) {
     return { kind: "access_denied" as const, access };

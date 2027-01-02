@@ -1,6 +1,6 @@
 export type OrganizationRole = "OWNER" | "ADMIN" | "MEMBER";
 
-export type BillingAccountAction = "read" | "manage";
+export type BillingAccountAction = "use" | "read" | "manage";
 
 export type BillingAccountAccess =
   | { billingAccountId: string; organizationId: string | null }

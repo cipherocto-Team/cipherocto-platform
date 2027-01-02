@@ -38,11 +38,15 @@ describe("organization service", () => {
     ).mockResolvedValue({
       userId: "user-1",
       role: "ADMIN",
-      organization,
+      organization: { ...organization, billingAccount: { id: "account-1" } },
     });
 
     await expect(
       getOrganizationForUser("user-1", "organization-1"),
-    ).resolves.toEqual({ organization, role: "ADMIN" });
+    ).resolves.toEqual({
+      organization,
+      role: "ADMIN",
+      billingAccountId: "account-1",
+    });
   });
 });

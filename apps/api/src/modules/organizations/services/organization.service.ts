@@ -44,7 +44,11 @@ export const listOrganizationsForUser = async (
 export const getOrganizationForUser = async (
   userId: string,
   organizationId: string,
-): Promise<{ organization: OrganizationSummary; role: OrganizationRole } | null> => {
+): Promise<{
+  organization: OrganizationSummary;
+  role: OrganizationRole;
+  billingAccountId: string | null;
+} | null> => {
   const membership = await findOrganizationMembershipForUser(
     organizationId,
     userId,
@@ -53,9 +57,12 @@ export const getOrganizationForUser = async (
     return null;
   }
 
+  // Members need the ID to check entitlements; billing details stay restricted.
+  const { billingAccount, ...organization } = membership.organization;
   return {
-    organization: membership.organization,
+    organization,
     role: membership.role,
+    billingAccountId: billingAccount?.id ?? null,
   };
 };
 

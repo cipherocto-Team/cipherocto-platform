@@ -52,7 +52,15 @@ export const findOrganizationMembershipForUser = (
         userId,
       },
     },
-    select: organizationMembershipSelect,
+    select: {
+      ...organizationMembershipSelect,
+      organization: {
+        select: {
+          ...organizationSummarySelect,
+          billingAccount: { select: { id: true } },
+        },
+      },
+    },
   });
 
 export const updateOrganizationName = (

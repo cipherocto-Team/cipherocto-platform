@@ -231,6 +231,35 @@ describe("billing foundation API", () => {
     expect(adminRead.json().billingAccount.id).toBe(
       ownerCreate.json().billingAccount.id,
     );
+
+    await prisma.organizationMembership.update({
+      where: {
+        organizationId_userId: {
+          organizationId: organization.id as string,
+          userId: adminUser.id,
+        },
+      },
+      data: { role: "MEMBER" },
+    });
+    const asMember = (url: string) =>
+      app.inject({
+        method: "GET",
+        url: `/api/v1${url}`,
+        headers: { cookie: admin.cookie },
+      });
+    const { billingAccountId } = (
+      await asMember(`/organizations/${organization.id}`)
+    ).json();
+    expect(billingAccountId).toBe(ownerCreate.json().billingAccount.id);
+    // Passing authorization, the request fails only on the unknown product.
+    const entitlements = await asMember(
+      `/billing-accounts/${billingAccountId}/entitlements?productKey=missing`,
+    );
+    expect(entitlements.json().error).toBe("product_not_found");
+    const billing = await asMember(
+      `/organizations/${organization.id}/billing-account`,
+    );
+    expect(billing.statusCode).toBe(403);
   });
 
   it("publishes active product plans and locks active plan prices", async () => {

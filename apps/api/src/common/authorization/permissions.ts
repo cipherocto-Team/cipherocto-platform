@@ -15,6 +15,8 @@ const permissionRoles = {
   "members.remove": managers,
   "invitations.read": managers,
   "invitations.manage": managers,
+  // Seeing what the organization may use, not what it pays.
+  "entitlements.read": allRoles,
   "billing.read": managers,
   "billing.manage": owner,
   "audit_logs.read": managers,
