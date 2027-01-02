@@ -1,0 +1,12 @@
+$kind: http-request
+description: 'Access stops immediately.'
+method: POST
+url: '{{baseUrl}}/api/v1/billing-accounts/{{billingAccountId}}/subscriptions/{{subscriptionId}}/cancel'
+order: 6000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {}

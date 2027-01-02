@@ -1,0 +1,5 @@
+$kind: http-request
+description: 'Does not replace billingAccountId, which holds your personal account.'
+method: PUT
+url: '{{baseUrl}}/api/v1/organizations/{{organizationId}}/billing-account'
+order: 3000

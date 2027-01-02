@@ -1,0 +1,9 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/billing-accounts/{{billingAccountId}}/entitlements?productKey={{productKey}}&pageSize=50'
+order: 1000
+queryParams:
+  - key: 'productKey'
+    value: '{{productKey}}'
+  - key: 'pageSize'
+    value: '50'

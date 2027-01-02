@@ -1,0 +1,23 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/analytics/events'
+order: 1000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "productKey": "{{productKey}}",
+      "applicationKey": "{{applicationKey}}",
+      "events": [
+        {
+          "name": "pdf.merged",
+          "occurredAt": "{{$isoTimestamp}}",
+          "properties": {
+            "pages": 4
+          }
+        }
+      ]
+    }

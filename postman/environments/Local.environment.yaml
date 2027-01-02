@@ -1,0 +1,22 @@
+name: Local
+values:
+  - key: baseUrl
+    value: 'http://127.0.0.1:3000'
+    enabled: true
+    type: default
+  - key: email
+    value: 'admin@example.test'
+    enabled: true
+    type: default
+  - key: password
+    value: ''
+    enabled: true
+    type: secret
+  - key: inviteeEmail
+    value: 'member@example.test'
+    enabled: true
+    type: default
+  - key: razorpayWebhookSecret
+    value: ''
+    enabled: true
+    type: secret

@@ -1,0 +1,23 @@
+$kind: http-request
+description: 'Admin requests need your email in PLATFORM_ADMIN_EMAILS.'
+method: POST
+url: '{{baseUrl}}/api/v1/admin/products'
+order: 1000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "key": "{{productKey}}",
+      "name": "Example Product"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      if (pm.response.code < 300) {
+        const body = pm.response.json();
+        if (body.product !== undefined) pm.collectionVariables.set('productId', body.product?.id);
+      }

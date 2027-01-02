@@ -1,0 +1,22 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/billing-accounts/{{billingAccountId}}/usage'
+order: 5000
+headers:
+  - key: 'Idempotency-Key'
+    value: '{{$guid}}'
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "productKey": "{{productKey}}",
+      "featureKey": "{{featureKey}}",
+      "quantity": 1
+    }
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{serviceToken}}'

@@ -1,0 +1,24 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/auth/service-token'
+order: 3000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "clientId": "{{clientId}}",
+      "clientSecret": "{{clientSecret}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      if (pm.response.code < 300) {
+        const body = pm.response.json();
+        if (body.accessToken !== undefined) pm.collectionVariables.set('serviceToken', body.accessToken);
+      }

@@ -1,0 +1,21 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/organizations'
+order: 1000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "name": "Example Organization"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      if (pm.response.code < 300) {
+        const body = pm.response.json();
+        if (body.organization !== undefined) pm.collectionVariables.set('organizationId', body.organization?.id);
+      }

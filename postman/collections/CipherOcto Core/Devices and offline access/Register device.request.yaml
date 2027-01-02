@@ -1,0 +1,32 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/users/me/devices'
+order: 1000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "productKey": "{{productKey}}",
+      "applicationKey": "{{applicationKey}}",
+      "installationId": "{{installationId}}",
+      "platform": "WEB",
+      "name": "Postman",
+      "appVersion": "1.0.0"
+    }
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.collectionVariables.get('installationId')) {
+        pm.collectionVariables.set('installationId', pm.variables.replaceIn('{{$guid}}'));
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      if (pm.response.code < 300) {
+        const body = pm.response.json();
+        if (body.device !== undefined) pm.collectionVariables.set('deviceId', body.device?.id);
+      }

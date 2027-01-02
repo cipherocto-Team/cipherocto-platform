@@ -1,0 +1,13 @@
+$kind: http-request
+method: PUT
+url: '{{baseUrl}}/api/v1/admin/products/{{productId}}/plans/{{planId}}/features/{{featureId}}'
+order: 11000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "limitValue": 100
+    }

@@ -1,0 +1,7 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/admin/billing-accounts/{{billingAccountId}}/entitlements?pageSize=50'
+order: 3000
+queryParams:
+  - key: 'pageSize'
+    value: '50'

@@ -1,0 +1,22 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/admin/products/{{productId}}/applications'
+order: 4000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "key": "{{applicationKey}}",
+      "name": "Web"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      if (pm.response.code < 300) {
+        const body = pm.response.json();
+        if (body.application !== undefined) pm.collectionVariables.set('applicationId', body.application?.id);
+      }

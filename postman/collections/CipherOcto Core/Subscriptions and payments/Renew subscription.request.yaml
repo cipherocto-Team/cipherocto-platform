@@ -1,0 +1,12 @@
+$kind: http-request
+description: 'Needs Razorpay keys.'
+method: POST
+url: '{{baseUrl}}/api/v1/billing-accounts/{{billingAccountId}}/subscriptions/{{subscriptionId}}/renew'
+order: 4000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {}

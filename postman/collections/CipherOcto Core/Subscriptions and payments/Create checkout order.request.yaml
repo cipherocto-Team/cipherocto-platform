@@ -1,0 +1,20 @@
+$kind: http-request
+description: 'Needs Razorpay keys. With test keys this creates a test order.'
+method: POST
+url: '{{baseUrl}}/api/v1/billing-accounts/{{billingAccountId}}/subscriptions/{{subscriptionId}}/checkout'
+order: 3000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      if (pm.response.code < 300) {
+        const body = pm.response.json();
+        if (body.checkout !== undefined) pm.collectionVariables.set('razorpayOrderId', body.checkout?.orderId);
+      }

@@ -1,0 +1,17 @@
+$kind: http-request
+description: 'Sets the session cookie that later requests use.'
+method: POST
+url: '{{baseUrl}}/api/v1/auth/sign-in/email'
+order: 2000
+headers:
+  - key: 'Origin'
+    value: '{{baseUrl}}'
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{email}}",
+      "password": "{{password}}"
+    }

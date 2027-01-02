@@ -1,0 +1,4 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/admin/products/{{productId}}/applications/{{applicationId}}/service-clients/{{serviceClientId}}/revoke'
+order: 9000

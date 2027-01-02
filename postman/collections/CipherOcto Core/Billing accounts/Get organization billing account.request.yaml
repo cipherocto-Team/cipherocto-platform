@@ -1,0 +1,4 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/organizations/{{organizationId}}/billing-account'
+order: 4000

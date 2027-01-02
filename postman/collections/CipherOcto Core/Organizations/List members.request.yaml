@@ -1,0 +1,7 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/organizations/{{organizationId}}/members?pageSize=50'
+order: 7000
+queryParams:
+  - key: 'pageSize'
+    value: '50'

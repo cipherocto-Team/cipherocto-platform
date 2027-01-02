@@ -1,0 +1,6 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/entitlements/offline-key'
+order: 4000
+auth:
+  type: noauth

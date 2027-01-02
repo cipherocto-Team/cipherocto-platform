@@ -1,0 +1,12 @@
+$kind: http-request
+description: 'Needs OFFLINE_TOKEN_PRIVATE_KEY on the server.'
+method: GET
+url: '{{baseUrl}}/api/v1/entitlements/offline-token?billingAccountId={{billingAccountId}}&productKey={{productKey}}&deviceId={{deviceId}}'
+order: 5000
+queryParams:
+  - key: 'billingAccountId'
+    value: '{{billingAccountId}}'
+  - key: 'productKey'
+    value: '{{productKey}}'
+  - key: 'deviceId'
+    value: '{{deviceId}}'

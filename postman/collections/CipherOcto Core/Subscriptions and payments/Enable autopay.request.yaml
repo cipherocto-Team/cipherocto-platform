@@ -1,0 +1,12 @@
+$kind: http-request
+description: 'Needs Razorpay keys with Subscriptions enabled.'
+method: POST
+url: '{{baseUrl}}/api/v1/billing-accounts/{{billingAccountId}}/subscriptions/{{subscriptionId}}/autopay'
+order: 5000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {}

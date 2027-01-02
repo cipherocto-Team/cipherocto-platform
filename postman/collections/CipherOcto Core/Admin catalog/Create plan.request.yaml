@@ -1,0 +1,25 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/admin/products/{{productId}}/plans'
+order: 9000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "key": "pro",
+      "name": "Pro",
+      "amountMinor": 49900,
+      "currencyCode": "INR",
+      "billingInterval": "MONTHLY"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      if (pm.response.code < 300) {
+        const body = pm.response.json();
+        if (body.plan !== undefined) pm.collectionVariables.set('planId', body.plan?.id);
+      }

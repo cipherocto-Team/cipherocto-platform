@@ -1,0 +1,9 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/auth/service-token/revoke'
+order: 8000
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{serviceToken}}'

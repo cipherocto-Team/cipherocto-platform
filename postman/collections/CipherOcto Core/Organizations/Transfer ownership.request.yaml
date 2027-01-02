@@ -1,0 +1,14 @@
+$kind: http-request
+description: 'Makes you an admin.'
+method: POST
+url: '{{baseUrl}}/api/v1/organizations/{{organizationId}}/transfer-ownership'
+order: 9000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "userId": "{{memberUserId}}"
+    }

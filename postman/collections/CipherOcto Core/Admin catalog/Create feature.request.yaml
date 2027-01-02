@@ -1,0 +1,23 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/admin/products/{{productId}}/features'
+order: 7000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "key": "{{featureKey}}",
+      "name": "Example Feature",
+      "type": "LIMIT"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      if (pm.response.code < 300) {
+        const body = pm.response.json();
+        if (body.feature !== undefined) pm.collectionVariables.set('featureId', body.feature?.id);
+      }

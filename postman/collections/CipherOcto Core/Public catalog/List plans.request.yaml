@@ -1,0 +1,9 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/products/{{productKey}}/plans?pageSize=50'
+order: 3000
+queryParams:
+  - key: 'pageSize'
+    value: '50'
+auth:
+  type: noauth

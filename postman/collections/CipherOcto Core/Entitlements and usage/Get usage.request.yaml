@@ -1,0 +1,9 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/billing-accounts/{{billingAccountId}}/usage?productKey={{productKey}}&featureKey={{featureKey}}'
+order: 3000
+queryParams:
+  - key: 'productKey'
+    value: '{{productKey}}'
+  - key: 'featureKey'
+    value: '{{featureKey}}'

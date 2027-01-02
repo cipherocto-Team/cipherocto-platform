@@ -1,0 +1,28 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/admin/products/{{productId}}/applications/{{applicationId}}/service-clients'
+order: 1000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "name": "Local backend {{$timestamp}}",
+      "scopes": [
+        "entitlements:read",
+        "usage:read",
+        "usage:write"
+      ]
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      if (pm.response.code < 300) {
+        const body = pm.response.json();
+        if (body.serviceClient !== undefined) pm.collectionVariables.set('serviceClientId', body.serviceClient?.id);
+        if (body.serviceClient !== undefined) pm.collectionVariables.set('clientId', body.serviceClient?.clientId);
+        if (body.clientSecret !== undefined) pm.collectionVariables.set('clientSecret', body.clientSecret);
+      }

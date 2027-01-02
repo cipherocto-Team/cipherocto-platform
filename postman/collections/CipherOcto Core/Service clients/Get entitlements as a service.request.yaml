@@ -1,0 +1,12 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/billing-accounts/{{billingAccountId}}/entitlements?productKey={{productKey}}'
+order: 4000
+queryParams:
+  - key: 'productKey'
+    value: '{{productKey}}'
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{serviceToken}}'

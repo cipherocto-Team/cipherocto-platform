@@ -1,0 +1,33 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/admin/billing-accounts/{{billingAccountId}}/entitlements'
+order: 2000
+headers:
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "productKey": "{{productKey}}",
+      "features": [
+        {
+          "featureKey": "{{featureKey}}",
+          "limitValue": 100
+        }
+      ],
+      "expiresAt": "{{grantExpiresAt}}",
+      "reason": "Local testing"
+    }
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      pm.collectionVariables.set('grantExpiresAt', new Date(Date.now() + 7 * 86400000).toISOString());
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      if (pm.response.code < 300) {
+        const body = pm.response.json();
+        if (body.grant !== undefined) pm.collectionVariables.set('grantId', body.grant?.id);
+      }

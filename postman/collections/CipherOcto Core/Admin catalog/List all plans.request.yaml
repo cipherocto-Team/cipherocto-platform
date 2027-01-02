@@ -1,0 +1,7 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/admin/products/{{productId}}/plans?pageSize=50'
+order: 10000
+queryParams:
+  - key: 'pageSize'
+    value: '50'

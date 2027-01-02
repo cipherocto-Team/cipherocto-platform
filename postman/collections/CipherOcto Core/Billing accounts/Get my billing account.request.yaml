@@ -1,0 +1,12 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/users/me/billing-account'
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      if (pm.response.code < 300) {
+        const body = pm.response.json();
+        if (body.billingAccount !== undefined) pm.collectionVariables.set('billingAccountId', body.billingAccount?.id);
+      }

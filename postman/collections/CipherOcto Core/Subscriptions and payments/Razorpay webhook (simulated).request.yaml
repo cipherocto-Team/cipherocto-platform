@@ -1,0 +1,41 @@
+$kind: http-request
+description: 'Signed locally with razorpayWebhookSecret, which must match the server.'
+method: POST
+url: '{{baseUrl}}/api/v1/payments/razorpay/webhook'
+order: 7000
+headers:
+  - key: 'x-razorpay-event-id'
+    value: 'evt_{{$guid}}'
+  - key: 'Content-Type'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    {
+      "event": "payment.captured",
+      "payload": {
+        "payment": {
+          "entity": {
+            "id": "pay_{{$randomAlphaNumeric}}{{$timestamp}}",
+            "order_id": "{{razorpayOrderId}}",
+            "amount": 49900,
+            "currency": "INR",
+            "status": "captured",
+            "captured": true
+          }
+        }
+      }
+    }
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const secret = pm.environment.get('razorpayWebhookSecret');
+      const body = pm.variables.replaceIn(pm.request.body.raw);
+      pm.request.body.raw = body;
+      pm.request.headers.upsert({
+        key: 'x-razorpay-signature',
+        value: CryptoJS.HmacSHA256(body, secret).toString(),
+      });

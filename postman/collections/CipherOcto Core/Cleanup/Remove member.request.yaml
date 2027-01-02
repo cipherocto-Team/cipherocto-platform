@@ -1,0 +1,4 @@
+$kind: http-request
+method: DELETE
+url: '{{baseUrl}}/api/v1/organizations/{{organizationId}}/members/{{memberUserId}}'
+order: 1000

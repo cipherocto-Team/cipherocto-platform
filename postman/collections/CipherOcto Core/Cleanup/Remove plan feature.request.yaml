@@ -1,0 +1,4 @@
+$kind: http-request
+method: DELETE
+url: '{{baseUrl}}/api/v1/admin/products/{{productId}}/plans/{{planId}}/features/{{featureId}}'
+order: 3000
